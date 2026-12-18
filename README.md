@@ -9,7 +9,7 @@ Pak de ZIP uit. Open een terminal in de map met index.html en start bijvoorbeeld
 `python -m http.server 8000`. Open http://localhost:8000. Het rechtstreeks openen
 van index.html via file:// ondersteunt niet altijd het ophalen van GeoJSON.
 
-**Voorlopig toegangswachtwoord:** Lozingen2026. Wijzig dit in config.js (password).
+Het gedeelde toegangswachtwoord is ingesteld in config.js (password).
 Wijzig ook version na een wachtwoordwijziging om eerdere browsersessies opnieuw
 te laten inloggen. Er is geen echte authenticatie: het wachtwoord en alle
 kaartbestanden zijn in de broncode openbaar. Sla hier geen interne of
@@ -111,3 +111,45 @@ volledige SAD-gegevens. Er is nog geen koppeling met individuele SAD-objecten
 en monsters; nabijgelegen onderzoeken mogen niet zomaar gekoppeld worden.
 Historische peilbuizen zijn niet noodzakelijk nog aanwezig.
 Bron: https://www.pdok.nl/ogc-webservices/-/article/bro-milieuhygi%C3%ABnisch-bodemonderzoek-sad-
+
+## Versie 0.4 – onderzoeksgebied en grondwateranalyses bij de lozingscheck
+
+- Selecteer het feitelijke **lozingspunt** afzonderlijk van het
+  **onderzoeksgebied van de grondwateronttrekking**. Teken een vlak met
+  hoekpunten en rond het af, of klik binnen een PDOK BRK-perceel.
+  De perceelgeometrie komt rechtstreeks uit de OGC API
+  `https://api.pdok.nl/kadaster/brk-kadastrale-kaart/ogc/v1/collections/perceel/items`.
+  De kadastrale kaart is indicatief, niet bedoeld voor exacte grensbepaling.
+  De gebiedsoppervlakte is indicatief; maximale begrenzing 2 × 2 km
+  voor incidentele SAD-raadpleging.
+- Klik **Zoek grondwateranalyses**. Een POST naar de openbare
+  BRO SAD-service `https://publiek.broservices.nl/sq/sad/v1/characteristics/searches`
+  zoekt kandidaatonderzoeken op de omhullende rechthoek. Bij maximaal
+  8 kandidaten worden deze direct geraadpleegd; bij meer kiest de gebruiker
+  maximaal 8 per opvraging. Geen landsdekkende bulkdownload of bevraging
+  bij kaartnavigatie. Een individuele SAD-XML is beperkt tot 15 MB.
+  Bij onvolledige raadpleging, ontbrekende coördinaten of bronfouten
+  wordt dit vermeld. Onderzoekscontouren zijn geen meetpuntlocaties:
+  grondwatermeetpunten worden binnen het geselecteerde vlak gefilterd
+  (inclusief perceelvorm en eventuele gaten; RD-benaderingsconversie,
+  grenslocaties controleren). Alleen de grondwatermonsters en bijbehorende
+  veld-/labmetingen worden opgenomen, nooit grondanalyses.
+- Meetwaarden met datum, peilbuis, filterstelling, monster, stof, eenheid,
+  hoedanigheid, rapportagegrens en BRO-ID zijn zichtbaar; de opgehaalde
+  waarden zijn exporteerbaar als CSV. De stoffen en hoedanigheden komen
+  uit de BRO Refcodes-service (SAD Parameter en Condition versie 1.1,
+  momentopname 18-12-2026).
+- De historische grondwaterkwaliteit wordt als afzonderlijke signalering
+  opgenomen in de lozingscheck. Alleen expliciet gekoppelde parameters,
+  vergelijkbare eenheden en hoedanigheden worden indicatief vergeleken
+  met tabel 3.1/3.2 bij bevestigde lozing op oppervlaktewater binnen HHNK.
+  Bij ontwatering is dit uitsluitend een **saneringsreferentie voor
+  zorgplichtsignalering**, niet een toepasselijke wettelijke emissiegrenswaarde.
+  Rapportagegrenzen worden onderscheiden van exacte meetwaarden; geen
+  fictieve somparameters. Historische grondwateranalyses bewijzen niet de
+  kwaliteit van het feitelijk te lozen water. De viewer beoordeelt niet
+  automatisch de representativiteit, actuele kwaliteit of filterdiepte van
+  de voorgenomen onttrekking. Geen gevonden data geeft geen groen licht.
+- Oppervlaktewater en Grondwater hebben een gezamenlijke selectievakje
+  schakelaar per groep, inclusief gedeeltelijk geselecteerde status.
+  Bestaande individuele kaartlaagschakelaars blijven werkzaam.

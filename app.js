@@ -25,9 +25,9 @@ async function initMap(){
  map.createPane("gebied"); map.getPane("gebied").style.zIndex=410;
  map.createPane("kwetsbaar"); map.getPane("kwetsbaar").style.zIndex=420;
  map.createPane("water"); map.getPane("water").style.zIndex=430;
- setBase("gray");if(window.initGroundwater)window.initGroundwater(map);if(window.initSad)window.initSad(map);document.querySelectorAll("input[name=base]").forEach(r=>r.addEventListener("change",()=>setBase(r.value)));
+ setBase("gray");if(window.initGroundwater)window.initGroundwater(map);if(window.initSad)window.initSad(map);if(window.initAreaCheck)window.initAreaCheck(map,{changed:renderAssessment,selectOutlet:selectPoint,context:assessmentContext});const updateSurface=bindLayerGroup("toggleSurface","layerList");bindLayerGroup("toggleGroundwater","gwLayers");document.querySelectorAll("input[name=base]").forEach(r=>r.addEventListener("change",()=>setBase(r.value)));
  L.control.scale({imperial:false}).addTo(map);
- let clickSeq=0;map.on("click",async e=>{const seq=++clickSeq;if(window.inspectSadPoint&&await window.inspectSadPoint(e))return;if(seq===clickSeq)selectPoint(e.latlng);});$("zoomAll").onclick=()=>{if(layers.beheergebied)map.fitBounds(layers.beheergebied.getBounds(),{padding:[20,20]})};
+ let clickSeq=0;map.on("click",async e=>{const seq=++clickSeq;if(window.handleAreaClick&&await window.handleAreaClick(e))return;if(seq!==clickSeq)return;if(window.inspectSadPoint&&await window.inspectSadPoint(e))return;if(seq===clickSeq)selectPoint(e.latlng);});$("zoomAll").onclick=()=>{if(layers.beheergebied)map.fitBounds(layers.beheergebied.getBounds(),{padding:[20,20]})};
  $("clear").onclick=()=>{selected=null;if(marker){map.removeLayer(marker);marker=null}renderLocation();renderAssessment()};
  $("sourceOpen").onclick=e=>{e.preventDefault();$("sources").showModal()};$("sourceClose").onclick=()=>$("sources").close();
  $("print").onclick=()=>window.print();$("searchForm").addEventListener("submit",searchAddress);
@@ -45,9 +45,10 @@ async function initMap(){
    const pane=d.key==="beheergebied"?"gebied":d.key==="kwetsbaar"?"kwetsbaar":"water";
    layers[d.key]=L.geoJSON(fc,{pane,style:styleFor(d)});if(d.on)layers[d.key].addTo(map);
    cb.disabled=false;cb.checked=d.on;state.textContent="✓";cb.onchange=()=>cb.checked?layers[d.key].addTo(map):map.removeLayer(layers[d.key]);
-  }catch(e){state.textContent="Niet geladen";cb.checked=false;console.error(d.key,e)}
+  }catch(e){state.textContent="Niet geladen";cb.checked=false;console.error(d.key,e)}finally{updateSurface();}
  })
  ]);
+ updateSurface();
  loaded=true;const c=Object.keys(data).length;$("mapStatus").textContent=c===4?"4 officiële kaartlagen geladen":c+" van 4 kaartlagen geladen; ontbrekende bronnen niet toetsen";
  if(layers.beheergebied)map.fitBounds(layers.beheergebied.getBounds(),{padding:[20,20]});
  renderLocation();renderAssessment();
@@ -77,10 +78,19 @@ function renderLocation(){
 }
 function inputNum(id){const s=$(id).value;const n=Number(s);return s!==""&&Number.isFinite(n)&&n>=0?n:null}
 function rule(title,body,warn=false){return '<div class="rule'+(warn?' warn':'')+'"><strong>'+esc(title)+'</strong><p>'+esc(body)+'</p></div>'}
+function bindLayerGroup(masterId,containerId){
+ const master=$(masterId),container=$(containerId);
+ const boxes=()=>Array.from(container.querySelectorAll('.layer-row input[type="checkbox"]')).filter(c=>!c.disabled);
+ function update(){const all=boxes(),n=all.filter(c=>c.checked).length;master.disabled=!all.length;master.checked=all.length>0&&n===all.length;master.indeterminate=n>0&&n<all.length;master.title=master.indeterminate?"Een deel van de kaartlagen is actief":"Alle kaartlagen aan/uit";}
+ master.onchange=()=>{const on=master.checked;for(const cb of boxes())if(cb.checked!==on)cb.click();update();};
+ container.addEventListener("change",update);new MutationObserver(update).observe(container,{childList:true,subtree:true,attributes:true,attributeFilter:["disabled"]});update();return update;
+}
+function assessmentContext(){const s=getLocation();return {act:$("activity").value,route:$("route").value,cat:category(s),s,norms,drain:$("drainage").value};}
 function renderAssessment(){
  const act=$("activity").value,route=$("route").value,drain=$("drainage").value,flow=inputNum("flow"),hours=inputNum("hours"),s=getLocation(),cat=category(s);
  $("drainage").disabled=act!=="ont";
  let out="";
+ if(typeof window!=="undefined"&&window.areaAnalysisAssessment)out+=window.areaAnalysisAssessment({act,route,cat,s,norms,drain});
  if(flow!==null&&hours!==null)out+=rule("Totaal lozingsvolume",nfmt(flow*hours)+" m³, uitgaande van continu lozen met het ingevulde debiet.");
  if(route!=="opp"){
    const name={hem:"Schoonwaterriool",bod:"In of op de bodem",vuil:"Vuilwaterriool",unknown:"Lozingsroute onbekend"}[route];
@@ -109,6 +119,7 @@ function renderAssessment(){
  }
  out+='<p class="caption">Bron: <a href="'+law+'" target="_blank" rel="noopener">Waterschapsverordening HHNK, versie 2026</a>. Controleer op wijzigingen en maatwerk.</p>';
  $("assessment").innerHTML=out;
+ if(typeof window!=="undefined"&&window.refreshAreaResults)window.refreshAreaResults();
 }
 async function searchAddress(e){
  e.preventDefault();const q=$("address").value.trim();const box=$("searchResults");box.textContent="Zoeken…";
