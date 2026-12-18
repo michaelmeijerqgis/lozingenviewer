@@ -153,3 +153,49 @@ Bron: https://www.pdok.nl/ogc-webservices/-/article/bro-milieuhygi%C3%ABnisch-bo
 - Oppervlaktewater en Grondwater hebben een gezamenlijke selectievakje
   schakelaar per groep, inclusief gedeeltelijk geselecteerde status.
   Bestaande individuele kaartlaagschakelaars blijven werkzaam.
+
+## Versie 0.5 – geïntegreerde lozingscheck, referentiewaarden en PDF
+
+- Eén lozingscheck met activiteit, route, debiet, duur, lozingspunt en
+  onderzoeksgebied. Zonder onderzoeksgebied blijft de locatie-/regelcheck
+  beschikbaar; voor SAD-analyseresultaten selecteer je een gebied en voer
+  je de lozingscheck uit. Historische resultaten blijven afzonderlijk van
+  de werkelijke effluentkwaliteit.
+- De aangeleverde tabel `data/toetswaarden.json` bevat de 129 stoffen en
+  alle 203 ingevulde waarden uit tabblad stoffen_concentraties_grondwate
+  van vergelijking(5).xlsx. Bodem, riool, HHNK (Excel) en algemene,
+  ondiepe en diepe streefwaarden blijven afzonderlijke kolommen. Lege
+  velden zijn niet opgevuld. De kolommen zijn gebruikersreferenties,
+  geen zelfstandige juridische normselectie. De bestaande, apart
+  getoonde HHNK-watercategorie-specifieke regels blijven van toepassing
+  binnen hun wettelijke toepassingsbereik. Voor ontwatering zijn
+  saneringsreferenties uitsluitend indicatief (zorgplicht).
+- 118 stoffen met minstens één ingevulde waarde zijn eenduidig gekoppeld
+  aan BRO SAD-parametercodes. Acht stoffen met waarden zonder voldoende
+  zekere koppeling blijven ongetoetst (onder meer ongedefinieerde
+  somparameters, totaal-fosfaat, totaal-cyaniden en verschillende
+  PAK-sommen). Geen automatische optelling van ontbrekende componenten.
+  Er is geen impliciete omrekening tussen ion- en elementbasis of
+  verschillende hoedanigheden. Niet-vergelijkbare metingen blijven
+  zichtbaar. Rapporteringsgrenzen en 0,7-sommen worden als zodanig
+  beoordeeld. De selectie ondiep/diep bepaalt welke van die
+  streefwaarden voor de signalering meetellen; filterdiepte wordt niet
+  automatisch geclassificeerd. Overige waarden blijven ter vergelijking.
+- Download PDF: de browser genereert lokaal een A4-rapport met datum,
+  optioneel zaaknummer, locatie/uitgangspunten, schematische ligging
+  (geen achtergrondkaart), beoordeling, geraadpleegde onderzoeken en
+  bijlage met alle opgehaalde meetwaarden en vergelijkingen. Geen
+  serveropslag van de ingevulde gegevens. CSV bevat ook de Excel-vergelijkingen.
+- Nieuwe groep **Riolering (PDOK / Stichting RIONED)**, open bron
+  Stedelijk Water (Riolering) GWSW, OGC API Features
+  https://api.pdok.nl/rioned/beheer-stedelijk-watersystemen-gwsw/ogc/v1 .
+  Selecteer HWA, DWA/druk, gemengd, overig of lozingsobjecten/overstorten.
+  Pas vanaf zoomniveau 16 worden de zichtbare objecten opgevraagd
+  (maximaal drie pagina's van 1000 per collectie; melding bij onvolledigheid).
+  Stelseltypering uit de bron, overige/onbekende stelsels afzonderlijk.
+  De bron heeft verschillende dekkingen per gemeente. Geregistreerde
+  lozingsobjecten zijn niet noodzakelijk het exacte fysieke uitmondingspunt.
+  Geen automatische leidingtracering, aansluitingsbevestiging of
+  stromingsrichtinganalyse; controleer de daadwerkelijke situatie bij
+  de gemeentelijke beheerder. Bronvermelding: PDOK / Stichting RIONED
+  en betrokken bronhouders.

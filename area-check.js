@@ -126,17 +126,17 @@ function setArea(g,label){
  resetData();$("areaInfo").textContent=label+" · ca. "+nat(Math.round(areaM2(g)))+" m²";$("areaInfo").className="area-selected";$("areaClear").disabled=false;$("analysisSearch").disabled=false;
  return true;
 }
-function clearArea(){endMode();area=null;areaLayer.clearLayers();resetData();$("areaInfo").className="empty";$("areaInfo").textContent="Nog geen onderzoeksgebied geselecteerd.";$("areaClear").disabled=true;$("analysisSearch").disabled=true;$("areaStatus").textContent="";}
+function clearArea(){endMode();area=null;areaLayer.clearLayers();resetData();$("areaInfo").className="empty";$("areaInfo").textContent="Nog geen onderzoeksgebied geselecteerd.";$("areaClear").disabled=true;$("analysisSearch").disabled=false;$("areaStatus").textContent="";}
 function setHint(t){$("mapHint").textContent=t;}
 function endMode(){modeVersion++;mode=null;vertices=[];preview.clearLayers();if(map.hasLayer(parcelLayer))map.removeLayer(parcelLayer);map.doubleClickZoom.enable();
- $("areaFinish").hidden=true;$("areaUndo").hidden=true;$("areaCancel").hidden=true;$("areaDraw").classList.remove("active");$("areaParcel").classList.remove("active");$("outletMode").classList.remove("active");$("analysisSearch").disabled=!area||busy;setHint("Klik op het werkelijke lozingspunt in het ontvangende water.");}
+ $("areaFinish").hidden=true;$("areaUndo").hidden=true;$("areaCancel").hidden=true;$("areaDraw").classList.remove("active");$("areaParcel").classList.remove("active");$("outletMode").classList.remove("active");$("analysisSearch").disabled=busy;setHint("Klik op het werkelijke lozingspunt in het ontvangende water.");}
 function startMode(next){endMode();mode=next;$("areaStatus").textContent="";$("areaCancel").hidden=false;
  if(next==="draw"){$("areaDraw").classList.add("active");$("areaFinish").hidden=false;$("areaUndo").hidden=false;map.doubleClickZoom.disable();setHint("Klik de hoekpunten van het onderzoeksgebied; kies daarna Gebied afronden.");$("areaStatus").textContent="Klik minimaal drie hoekpunten op de kaart.";$("analysisSearch").disabled=true;}
  if(next==="parcel"){$("areaParcel").classList.add("active");parcelLayer.addTo(map);if(map.getZoom()<17)map.setZoom(17);setHint("Klik binnen het gewenste kadastrale perceel.");$("areaStatus").textContent="Klik binnen een perceel. De perceelgrenzen zijn indicatief.";$("analysisSearch").disabled=true;}
  if(next==="outlet"){$("outletMode").classList.add("active");setHint("Klik op het werkelijke lozingspunt in het ontvangende water.");}
 }
 function paintPreview(){preview.clearLayers();const p=vertices.map(x=>[x[1],x[0]]);if(p.length>2)L.polygon(p,{pane:"researchArea",interactive:false,color:"#007d83",dashArray:"4 4",fillOpacity:.13}).addTo(preview);else if(p.length>1)L.polyline(p,{pane:"researchArea",interactive:false,color:"#007d83",dashArray:"4 4"}).addTo(preview);for(const q of p)L.circleMarker(q,{pane:"researchArea",radius:4,color:"#fff",weight:1,fillColor:"#007d83",fillOpacity:1,interactive:false}).addTo(preview);$("areaFinish").disabled=p.length<3;$("areaUndo").disabled=p.length===0;$("areaStatus").textContent=p.length+" hoekpunt(en) geselecteerd.";}
-function finishDraw(){if(vertices.length<3)return;const ring=[...vertices,vertices[0]],g={type:"Polygon",coordinates:[ring]};if(!validRing(ring)){$("areaStatus").textContent="Het gebied kruist zichzelf of bevat dubbele hoekpunten. Verwijder een hoekpunt en probeer opnieuw.";return;}if(setArea(g,"Ingetekend gebied")){endMode();$("areaStatus").textContent="Onderzoeksgebied gereed. Zoek de beschikbare SAD-onderzoeken.";}}
+function finishDraw(){if(vertices.length<3)return;const ring=[...vertices,vertices[0]],g={type:"Polygon",coordinates:[ring]};if(!validRing(ring)){$("areaStatus").textContent="Het gebied kruist zichzelf of bevat dubbele hoekpunten. Verwijder een hoekpunt en probeer opnieuw.";return;}if(setArea(g,"Ingetekend gebied")){endMode();$("areaStatus").textContent="Onderzoeksgebied gereed. Voer de lozingscheck uit.";}}
 async function selectParcel(latlng){
  const version=modeVersion;const x=latlng.lng,y=latlng.lat,delta=.00004;
  $("areaStatus").textContent="Perceel ophalen bij PDOK…";
@@ -148,7 +148,7 @@ async function selectParcel(latlng){
   const matches=data.features.filter(f=>polygons(f.geometry).length&&contains(f.geometry,[x,y]));
   if(matches.length!==1){$("areaStatus").textContent=matches.length?"Meer dan één perceel op deze grens: klik duidelijk binnen één perceel.":"Geen perceel gevonden. Klik binnen een zichtbaar perceel.";return;}
   const f=matches[0],p=f.properties||{},label=[p.kadastrale_gemeente_waarde||p.akr_kadastrale_gemeente_code_waarde,p.sectie,p.perceelnummer].filter(x=>x!=null&&x!=="").join(" ");
-  if(setArea(f.geometry,"Perceel "+(label||f.id))){endMode();$("areaStatus").textContent="Perceel geselecteerd. Zoek de beschikbare SAD-onderzoeken.";}
+  if(setArea(f.geometry,"Perceel "+(label||f.id))){endMode();$("areaStatus").textContent="Perceel geselecteerd. Voer de lozingscheck uit.";}
  }catch(err){if(version===modeVersion)$("areaStatus").textContent="Perceel niet opgehaald. Probeer opnieuw.";console.warn(err);}
 }
 async function handleClick(ev){
@@ -168,7 +168,8 @@ function statusText(){if(searchState==="not-started")return "Nog geen SAD-onderz
  return done.size+" van "+candidates.length+" gevonden onderzoeken geladen · "+records.length+" meetwaarden binnen gebied"+(failures.size?" · "+failures.size+" mislukt":"")+(searchLimit?" · bronlimiet bereikt":"")+".";
 }
 async function searchStudies(){
- if(!area||mode||busy)return;
+ if(mode||busy)return;
+ if(!area){$("analysisStatus").textContent="Locatie en lozingsregels beoordeeld. Kies een onderzoeksgebied voor historische SAD-meetwaarden.";callbacks.changed();return;}
  resetData();const version=scopeVersion,controller=work=new AbortController();busy=true;searchState="searching";$("analysisSearch").disabled=true;$("analysisStatus").textContent=statusText();callbacks.changed();
  try{
   const b=bounds(area.geometry),d=.000015; // kleine marge rond gebied voor CRS- en grensonnauwkeurigheid
@@ -179,7 +180,7 @@ async function searchStudies(){
   selectedStudies=new Set(candidates.slice(0,MAX_STUDIES).map(s=>s.id));
   $("analysisStatus").textContent=statusText();renderStudies();
  }catch(err){if(version===scopeVersion){searchState="error";$("analysisStatus").textContent="SAD-zoekverzoek niet gelukt. Probeer opnieuw.";console.warn(err);}}
- finally{if(version===scopeVersion){busy=false;work=null;$("analysisSearch").disabled=!area||!!mode;renderStudies();renderResults();callbacks.changed();}}
+ finally{if(version===scopeVersion){busy=false;work=null;$("analysisSearch").disabled=!!mode;renderStudies();renderResults();callbacks.changed();}}
  // Kleine zoekresultaten automatisch verwerken als onderdeel van de expliciete lozingscheck.
  if(version===scopeVersion&&searchState==="ready"&&candidates.length>0&&candidates.length<=MAX_STUDIES)await loadStudies();
 }
@@ -202,24 +203,32 @@ async function loadStudies(){
    if(version===scopeVersion){renderResults();callbacks.changed();}
   }
  }catch(err){if(version===scopeVersion){$("analysisStatus").textContent="De SAD-stoffenlijst kon niet worden opgehaald.";console.warn(err);}}
- finally{if(version===scopeVersion){busy=false;work=null;$("analysisSearch").disabled=!area||!!mode;renderStudies();$("analysisStatus").textContent=statusText();renderResults();callbacks.changed();}}
+ finally{if(version===scopeVersion){busy=false;work=null;$("analysisSearch").disabled=!!mode;renderStudies();$("analysisStatus").textContent=statusText();renderResults();callbacks.changed();}}
 }
 function renderResults(){
  const box=$("analysisResults");box.replaceChildren();$("analysisDownload").hidden=!records.length;$("analysisFilterWrap").hidden=!records.length;
  if(!records.length){if(done.size)box.append(el("p","caption","Geen grondwatermeetwaarden in de geladen onderzoeken binnen het gebied."));return;}
  const ctx=callbacks.context();const term=filterText.trim().toLowerCase();
  const arr=records.filter(r=>!term||[r.substance,r.parameter,r.well,r.broId,r.sample,r.date].some(v=>String(v||"").toLowerCase().includes(term)));
- const severity=r=>{const c=comparison(r,ctx);return c?.state==="above"?0:c?.state==="uncertain"?1:2;};
+ const severity=r=>{const c=comparison(r,ctx),ref=window.ReferenceCheck,e=ref?.evaluate(r,ctx),state=e&&ref.severity(e);return c?.state==="above"||state==="above"?0:c?.state==="uncertain"||state==="uncertain"?1:2;};
  arr.sort((a,b)=>severity(a)-severity(b)||b.date.localeCompare(a.date)||a.substance.localeCompare(b.substance));
  const maxPage=Math.max(0,Math.ceil(arr.length/PAGE)-1);page=Math.min(page,maxPage);
  if(!arr.length){box.append(el("p","caption","Geen meetwaarden die voldoen aan het zoekfilter."));return;}
  for(const r of arr.slice(page*PAGE,(page+1)*PAGE)){
-  const c=comparison(r,ctx),card=el("div","analysis-card");if(c?.state==="above")card.classList.add("analysis-flag");
+  const c=comparison(r,ctx),ref=window.ReferenceCheck,e=ref?.evaluate(r,ctx),card=el("div","analysis-card");if(c?.state==="above"||e&&ref.severity(e)==="above")card.classList.add("analysis-flag");
   const header=el("div","analysis-card-head");header.append(el("strong","",r.substance),el("strong","",rowValue(r)));card.append(header);
   card.append(el("div","caption",[r.date||"Datum onbekend",r.type,"Peilbuis "+str(r.well),"Filter "+str(r.filter)].join(" · ")));
   card.append(el("div","caption","Filterstelling: "+filterDepth(r)+" · Monster: "+str(r.sample)+" · "+str(r.conditionLabel)));
   const source=el("div","caption");source.innerHTML='<a href="'+SAD+'objects/'+esc(r.broId)+'" target="_blank" rel="noopener noreferrer">'+esc(r.broId)+'</a> · '+esc(r.quality||"Regime onbekend")+(r.review==="ja"?" · in onderzoek":"");card.append(source);
   if(c){const label=c.state==="above"?"Historische waarde boven referentie":c.state==="uncertain"?"Rapportagegrens maakt vergelijking onzeker":c.state==="censored"?"Onder rapportagegrens; geen gemeten waarde":"Geen overschrijding in deze historische meetwaarde";card.append(el("div","analysis-ref",label+" · "+c.reference+(c.indicative?" (saneringsreferentie; geen norm voor ontwatering)":"")));}
+  if(e){
+    if(e.tests.length){
+     const details=el("details","analysis-tests"),summary=el("summary","","Toetsing aangeleverde waarden");details.append(summary);
+     const t=el("table","ref-table");t.innerHTML="<thead><tr><th>Referentie</th><th>Waarde</th><th>Signaal</th></tr></thead>";const body=el("tbody");
+     for(const a of e.tests){const row=el("tr",a.relevant?"active-ref":"other-ref");row.append(el("td","",a.label),el("td","",ref.display(a.value)+" "+a.unit));const cell=el("td","",ref.states[a.state]);cell.classList.add("ref-"+a.state);if(a.reason)cell.append(el("small","",a.reason));row.append(cell);body.append(row);}
+     t.append(body);details.append(t);if(ref.severity(e)==="above"||ref.severity(e)==="uncertain")details.open=true;card.append(details);
+    }else card.append(el("div","caption",e.reason));
+  }
   box.append(card);
  }
  const nav=el("div","analysis-nav");const prev=el("button","secondary","Vorige");prev.type="button";prev.disabled=page===0;prev.onclick=()=>{page--;renderResults();};const next=el("button","secondary","Volgende");next.type="button";next.disabled=page>=maxPage;next.onclick=()=>{page++;renderResults();};nav.append(prev,el("span","caption",(page*PAGE+1)+"–"+Math.min(arr.length,(page+1)*PAGE)+" van "+arr.length),next);box.append(nav);
@@ -227,13 +236,15 @@ function renderResults(){
 function download(){
  const keys=["broId","research","report","quality","review","well","wellId","filter","filterId","upper","lower","filterUnit","reference","sample","sampleId","date","parameter","substance","type","quantity","condition","conditionLabel","limit","value","unit","analysisId","longitude","latitude","referenceValue","signal"];
  const quote=v=>{let s=String(v??"");if(/^[=+@\-]/.test(s)&&!/^[-+]?\d+(?:[.,]\d+)?$/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
- const ctx=callbacks.context(),lines=[keys.join(";")];for(const r of records){const c=comparison(r,ctx),o={...r,longitude:r.xy[0],latitude:r.xy[1],referenceValue:c?.reference||"",signal:c?.state||""};lines.push(keys.map(k=>quote(o[k])).join(";"));}
+ const ctx=callbacks.context(),ref=window.ReferenceCheck;
+ if(ref)keys.push(...Object.keys(ref.csvColumns({},ctx)));
+ const lines=[keys.join(";")];for(const r of records){const c=comparison(r,ctx),o={...r,longitude:r.xy[0],latitude:r.xy[1],referenceValue:c?.reference||"",signal:c?.state||"",...(ref?.csvColumns(r,ctx)||{})};lines.push(keys.map(k=>quote(o[k])).join(";"));}
  const url=URL.createObjectURL(new Blob(["\uFEFF"+lines.join("\r\n")],{type:"text/csv;charset=utf-8"}));const a=el("a");a.href=url;a.download="BRO_SAD_grondwateranalyses.csv";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 function assessment(context){
  const box=(heading,body)=>'<div class="rule warn"><strong>'+esc(heading)+'</strong><p>'+esc(body)+'</p></div>';
  if(!area)return box("Historische grondwaterkwaliteit – nog niet beoordeeld","Selecteer het onderzoeksgebied van de onttrekking (intekenen of perceel). Het lozingspunt is afzonderlijk nodig voor de beoordeling van het ontvangende water.");
- if(searchState==="not-started")return box("Historische grondwaterkwaliteit – nog niet opgehaald","Zoek SAD-onderzoeken voor het geselecteerde onderzoeksgebied.");
+ if(searchState==="not-started")return box("Historische grondwaterkwaliteit – nog niet opgehaald","Voer de lozingscheck uit voor het geselecteerde onderzoeksgebied.");
  if(searchState==="searching"||busy&&!done.size)return box("Historische grondwaterkwaliteit – ophalen","De openbare BRO-gegevens worden geraadpleegd.");
  if(searchState==="error")return box("Historische grondwaterkwaliteit – onbekend","Het zoekverzoek is mislukt; controleer de bron en beschikbare bodemonderzoeken.");
  if(!candidates.length)return box("Geen SAD-onderzoek in zoekgebied","Geen geregistreerde SAD-onderzoeken gevonden. Geen bewijs voor schone grondwaterkwaliteit. Controleer BIS, verdachte activiteiten en representatieve metingen.");
@@ -241,6 +252,13 @@ function assessment(context){
  let body=done.size+" van "+candidates.length+" gevonden onderzoeken geraadpleegd; "+insidePoints+" peilbuisregistraties binnen gebied, "+records.length+" historische grondwatermeetwaarden.";
  if(partial)body+=" De raadpleging is onvolledig ("+(missingCoordinates?missingCoordinates+" meetpunten zonder bruikbare locatie; ":"")+(failures.size?failures.size+" mislukte onderzoeken; ":"")+ "niet alle brongegevens beoordeeld).";
  if(!records.length)return box("Historische grondwaterkwaliteit – onvoldoende meetinformatie",body+" Geen bruikbare meetwaarden aangetroffen in de geraadpleegde onderzoeken. Dit betekent niet dat het grondwater schoon is.");
+ const ref=window.ReferenceCheck;
+ if(ref?.data){
+  const summary=ref.summarize(records,context);
+  body+=" Toetsing aangeleverde Excel-waarden bij gekozen route en streefwaarden: "+summary.above+" meetwaarden hoger, "+summary.uncertain+" onzeker, "+summary.below+" niet hoger/onder rapportagegrens, "+summary.not_comparable+" niet vergelijkbaar / geen relevante referentiewaarde.";
+  if(summary.anomalous.length)body+=" Aandachtspunten: "+summary.anomalous.slice(0,8).join(", ")+(summary.anomalous.length>8?" en overige stoffen":"")+".";
+  body+=" De Excel-kolommen zijn afzonderlijke referenties; een overschrijding is een signaal, geen zelfstandige wettelijke conclusie.";
+ }else body+=" De aangeleverde toetswaarden zijn nog niet beschikbaar.";
  const comparable=records.filter(r=>comparison(r,context)!=null),above=comparable.filter(r=>comparison(r,context)?.state==="above"),uncertain=comparable.filter(r=>comparison(r,context)?.state==="uncertain");
  if(above.length){const names=[...new Set(above.map(r=>r.substance))];body+=" "+above.length+" historische meetwaarde(n) boven de relevante saneringsreferentie: "+names.slice(0,8).join(", ")+(names.length>8?" en overige stoffen":"")+"."+(context.act!=="san"?" Dit is een indicatieve zorgplichtsignalering, geen wettelijke saneringsnorm voor ontwatering.":"");}
  else if(context.route==="opp"&&["aangewezen","niet_aangewezen"].includes(context.cat)&&context.s?.beheergebied===true)body+=comparable.length?" Geen waarde boven de referentie aangetroffen onder "+comparable.length+" direct vergelijkbare historische meetwaarden; niet alle stoffen, somparameters of eenheden zijn vergelijkbaar.":" Geen direct vergelijkbare historische waarden voor de geselecteerde oppervlaktewatercategorie gevonden.";
@@ -249,7 +267,7 @@ function assessment(context){
  const chloride=records.filter(r=>r.parameter==="508"&&!r.limit&&r.review!=="ja").map(r=>ug(r.value,r.unit)).filter(n=>n!=null).map(n=>n/1000);
  if(chloride.length)body+=" Historisch chloride: "+nat(chloride.reduce((a,b)=>Math.min(a,b),Infinity))+"–"+nat(chloride.reduce((a,b)=>Math.max(a,b),-Infinity))+" mg/l; vergelijk bij bronnering met het ontvangende water op basis van actuele informatie.";
  body+=" Controleer monsterdatum, filterdiepte, representativiteit en actuele kwaliteit van het feitelijk te lozen water. Historische grondwateranalyses zijn geen toetsingsmonster van de lozing.";
- return box(above.length?"Historische meetwaarden – aandachtspunt":"Historische grondwaterkwaliteit – signalering",body);
+ return box(above.length||ref?.data&&ref.summarize(records,context).above?"Historische meetwaarden – aandachtspunt":"Historische grondwaterkwaliteit – signalering",body);
 }
 function init(m,opts){
  map=m;callbacks=opts;
@@ -262,6 +280,7 @@ function init(m,opts){
  document.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&mode){endMode();$("areaStatus").textContent="Selectie geannuleerd.";}});
  endMode();$("areaClear").disabled=true;$("analysisStatus").textContent=statusText();
 }
+window.getAreaReport=()=>{const ctx=callbacks?.context();return {label:area?.label||"Geen gebied geselecteerd",size:area?areaM2(area.geometry):null,geometry:area?.geometry||null,rows:records.map(r=>({...r,officialComparison:ctx?comparison(r,ctx):null})),status:statusText(),busy,searchState,complete:searchState==="ready"&&!busy&&done.size===candidates.length&&!searchLimit&&!failures.size&&!missingCoordinates,studies:candidates.map(c=>({id:c.id,name:c.name,date:c.date,state:done.has(c.id)?"Geraadpleegd":failures.has(c.id)?"Mislukt":"Niet geraadpleegd"})),missingCoordinates,insidePoints,searchLimit};};
 window.initAreaCheck=init;
 window.handleAreaClick=handleClick;
 window.areaAnalysisAssessment=assessment;
