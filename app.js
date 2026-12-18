@@ -17,15 +17,15 @@ $("loginForm").addEventListener("submit",signIn);
 $("logout").addEventListener("click",()=>{try{sessionStorage.removeItem("lozingen-auth")}catch{}location.reload()});
 if(allowed())enter();
 async function fetchJSON(url){const res=await fetch(url);if(!res.ok)throw Error(res.status+" "+url);return res.json()}
-function setBase(style){if(base)map.removeLayer(base);base=null;if(style==="none")return;const layer=style==="gray"?"grijs":"standaard";base=L.tileLayer("https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/"+layer+"/EPSG:3857/{z}/{y}/{x}.png",{maxZoom:19,attribution:"© PDOK / Kadaster (BRT)"}).addTo(map);}
+function setBase(style){if(base)map.removeLayer(base);base=null;if(style==="none"){$("baseStatus").textContent="";return;}const layer=style==="gray"?"grijs":"standaard";base=L.tileLayer("https://service.pdok.nl/kadaster/brt-achtergrondkaart/wmts/v2_0/"+layer+"/EPSG:3857/{z}/{x}/{y}.png",{minZoom:6,maxNativeZoom:19,maxZoom:21,attribution:"© PDOK / Kadaster (BRT)"});base.on("tileerror",()=>{$("baseStatus").textContent="Kaarttegel niet beschikbaar. Probeer opnieuw of wissel van achtergrondkaart.";});base.on("tileload",()=>{$("baseStatus").textContent="";});$("baseStatus").textContent="";base.addTo(map);}
 function styleFor(d){return {color:d.color,fillColor:d.fill,fillOpacity:d.opacity,weight:d.key==="beheergebied"?2:1,opacity:.85,dashArray:d.key==="beheergebied"?"7 5":null,smoothFactor:0,interactive:false}}
 async function initMap(){
- map=L.map("map",{preferCanvas:true,zoomControl:true}).setView([52.7,4.87],9);
+ map=L.map("map",{preferCanvas:true,zoomControl:true,minZoom:6,maxZoom:21}).setView([52.7,4.87],9);
  map.attributionControl.addAttribution("HHNK GIO 2026");
  map.createPane("gebied"); map.getPane("gebied").style.zIndex=410;
  map.createPane("kwetsbaar"); map.getPane("kwetsbaar").style.zIndex=420;
  map.createPane("water"); map.getPane("water").style.zIndex=430;
- setBase("gray");document.querySelectorAll("input[name=base]").forEach(r=>r.addEventListener("change",()=>setBase(r.value)));
+ setBase("gray");if(window.initGroundwater)window.initGroundwater(map);document.querySelectorAll("input[name=base]").forEach(r=>r.addEventListener("change",()=>setBase(r.value)));
  L.control.scale({imperial:false}).addTo(map);
  map.on("click",e=>selectPoint(e.latlng));$("zoomAll").onclick=()=>{if(layers.beheergebied)map.fitBounds(layers.beheergebied.getBounds(),{padding:[20,20]})};
  $("clear").onclick=()=>{selected=null;if(marker){map.removeLayer(marker);marker=null}renderLocation();renderAssessment()};

@@ -57,3 +57,34 @@ Controleer bij nieuwe regelgeving (ook 2027) zowel de geldigheid van de GIO's al
 de juridische regels. Vervang vervolgens de verouderde gegevens en normtabellen.
 Later kunnen KRW, grondwaterkwaliteit, chloride, BRO, overige kaartlagen,
 uitgebreide toetsing en rapportage worden toegevoegd.
+
+## Grondwater – versie 0.2 (18 december 2026)
+
+- PDOK BRT WMTS: officiële Kadaster-URL, volgorde tegelkolom/tegelrij (x/y).
+- Zoet-zout: provinciale Storymaps-kaartlaag 253 (Deltares 2020); diepte van
+  het 1.000 mg/l chloridegrensvlak in m NAP. Geen volledig 3D-zoutmodel.
+- Kwel en infiltratie: actuele modelkaart uit de Klimaateffectatlas
+  (ArcGIS ImageServer KEA/Kwel_en_infiltratie_huidig).
+- Grondwaterbeschermingsgebieden: PDOK, AM.DrinkingWaterProtectionArea.
+- BRO: PDOK Grondwatermonitoring in samenhang – GMW, GLD, GAR en filters.
+  De objecten worden in het kaartbeeld geladen met zoomdrempels en een maximum
+  van 1.200 objecten per laag; zoom verder in bij een beperkt resultaat.
+  GLD: recente metingen uit gekozen CSV-reeks (max. 10 MB in de viewer),
+  volledige bron-CSV's en XML blijven beschikbaar. GAR: pas op verzoek één
+  object uit de publieke BRO-uitgifteservice. De parameter-ID's zijn gekoppeld
+  aan de openbare BRO-parameterlijst (momentopname 18-12-2026,
+  zie https://www.bro-productomgeving.nl/bpo/latest/grondwatermonitoring/grondwatersamenstellingsonderzoek-gar/catalogus-gar/actuele-parameterlijst/parameterlijst).
+  Chloride (ID 508): alleen expliciet gemeten, goedgekeurde, niet-gecensureerde
+  concentraties met herkenbare eenheid (mg/l, µg/l, g/l) worden optioneel op de
+  kaart gezet. De indicatieve indeling zoet <150, brak 150–<1000, zout ≥1000
+  mg/l is geen emissiegrenswaarde. Verschillende filters en datums blijven apart.
+  Niet alle GAR-objecten bevatten labresultaten. De laag is geen gebiedsdekkende
+  kaart en zegt niets over concentraties op niet-bemonsterde plekken.
+- Verontreinigingen: openbare provinciale bodemspoedlocaties met geregistreerd
+  verspreidingsrisico (oi_bodemvisie/MapServer/44). Historisch, inclusief
+  beheerste/afgehandelde locaties; niet gelijk aan grondwaterpluimen of volledig
+  BIS-bestand. Voor volledige gebiedscontouren zijn aanvullende bevoegde
+  brondata en passende toegangsbeveiliging vereist.
+- Alle nieuwe lagen staan standaard uit, met bronlinks, legenda waar van
+  toepassing en statusmeldingen. De gegevens zijn signalerend en worden niet
+  gebruikt voor automatische lozingstoetsing. Alleen publieke gegevens.
