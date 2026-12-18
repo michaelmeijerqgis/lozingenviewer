@@ -31,7 +31,7 @@ function drawInfo(ctx,e,points,source){
 }
 function drawWells(ctx,e,wells){
  const markers=wells.filter(w=>valid(w.xy)).map(w=>({w,xy:e.project(w.xy)}));
- const order={above:0,uncertain:1,below:2,none:3};markers.sort((a,b)=>order[a.w.state]-order[b.w.state]);
+ const order={above:0,uncertain:1,limit_high:2,below:3,none:4};markers.sort((a,b)=>order[a.w.state]-order[b.w.state]);
  const groups=[];for(const m of markers){let g=groups.find(g=>Math.hypot(g.xy[0]-m.xy[0],g.xy[1]-m.xy[1])<17);if(!g){g={xy:m.xy,list:[]};groups.push(g)}g.list.push(m);}
  const occupied=[{x:0,y:0,w:210,h:90},{x:W-90,y:0,w:90,h:110},{x:0,y:H-65,w:W,h:65}];let omitted=0;
  // Eerst alle werkelijke locaties tekenen, dan de labels waar ruimte is.

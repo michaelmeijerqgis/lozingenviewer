@@ -53,5 +53,13 @@ function trace(start,all,objects,{limit=20,origin}={}){
  if(!base.results.length)base.reason="Geen geregistreerde uitlaat of overstort via exacte HWA-knooppunt-ID's bereikbaar in de opgehaalde gegevens.";
  return base;
 }
-window.SewerTraceLogic={trace,hwa,outKind,distance,prop,lines,points,featureKey};
+// Geometrische klikselectie op schermcoördinaten. Niet gebruikt om netwerkverbindingen af te leiden.
+function nearClick(features,click,project,tolerance=16){
+ const found=new Map();for(const f of features){if(!hwa(f))continue;const key=featureKey(f)||String(f.id||prop(f).naam||JSON.stringify(f.geometry));let best=null;
+  for(const l of lines(f))for(let i=1;i<l.length;i++){const a=l[i-1],b=l[i],p=project(a),q=project(b),dx=q[0]-p[0],dy=q[1]-p[1],t=Math.max(0,Math.min(1,((click[0]-p[0])*dx+(click[1]-p[1])*dy)/(dx*dx+dy*dy||1))),px=p[0]+t*dx,py=p[1]+t*dy,dist=Math.hypot(click[0]-px,click[1]-py);if(dist<=tolerance&&(!best||dist<best.distance))best={f,distance:dist,xy:[a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])]};}
+  if(best&&(!found.has(key)||found.get(key).distance>best.distance))found.set(key,best);
+ }
+ return [...found.values()].sort((a,b)=>a.distance-b.distance);
+}
+window.SewerTraceLogic={trace,hwa,outKind,distance,prop,lines,points,featureKey,nearClick};
 })();

@@ -222,3 +222,19 @@ Bron: https://www.pdok.nl/ogc-webservices/-/article/bro-milieuhygi%C3%ABnisch-bo
   De bron kan onvolledig zijn; nabijheid van een object of oppervlaktewater is
   geen bewijs van een verbinding of feitelijke uitmonding. Er wordt geen
   lozingspunt automatisch gekozen en de juridische toetsing verandert niet.
+
+## Versie 0.7 – expliciete rapportagegrenzen en verbeterde HWA-selectie
+
+- Een `<`-resultaat met rapportagegrens op of onder de referentie wordt als
+  niet aangetoond, zonder aangetoonde overschrijding, weergegeven. Ligt de
+  rapportagegrens boven de referentie, dan wordt het afzonderlijk gemeld als
+  niet aangetoond – rapportagegrens boven toetswaarde (blauw). Dit betekent
+  noch een aangetoonde overschrijding, noch bewezen voldoen aan de toetswaarde.
+  Andere onzekere vergelijkingen blijven oranje. Kaart, samenvatting,
+  historische resultaten, PDF en CSV hanteren dezelfde signalering.
+- De HWA-selectie schakelt de hemelwaterlaag in, zoomt zo nodig in en
+  selecteert nabij een klik met een tolerantie van 16 kaartpixels, onafhankelijk
+  van overlappende kaartlagen. Een kleine uitsnede wordt direct opgevraagd
+  als er geen zichtbare HWA-leiding nabij de klik is. Bij meerdere bijna
+  even nabije leidingen kiest de gebruiker. Deze klikselectie staat los van
+  de netwerktoetsing op exacte aansluit-ID's.

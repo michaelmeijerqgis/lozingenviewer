@@ -25,8 +25,8 @@ function createPdf(data){
  function table(headers,widths,items,{color=C.teal,size=8.5}={}){
   if(!items.length)return;
   const hLines=headers.map((h,i)=>wrap(h,8.5,widths[i]-12)),hH=Math.max(...hLines.map(a=>a.length))*11+12;
-  function th(){need(hH+25);let x=M;rect(M,y-9,R-M,hH,color);hLines.forEach((ls,i)=>{ls.forEach((l,j)=>text(x+6,y+3+j*11,l,8.5,true,C.white));x+=widths[i];});y+=hH;}
-  th();items.forEach((row,i)=>{const cells=row.map((v,j)=>wrap(v??"",size,widths[j]-12)),height=Math.max(1,...cells.map(l=>l.length))*11+12;
+  function th(first=25){need(hH+first);let x=M;rect(M,y-9,R-M,hH,color);hLines.forEach((ls,i)=>{ls.forEach((l,j)=>text(x+6,y+3+j*11,l,8.5,true,C.white));x+=widths[i];});y+=hH;}
+  const rowHeight=row=>Math.max(1,...row.map((v,j)=>wrap(v??"",size,widths[j]-12).length))*11+12;th(Math.min(rowHeight(items[0]),H-150-hH));items.forEach((row,i)=>{const cells=row.map((v,j)=>wrap(v??"",size,widths[j]-12)),height=Math.max(1,...cells.map(l=>l.length))*11+12;
    if(y+height>H-55){newPage();th();}
    // Lange velden blijven volledig zichtbaar; waar nodig voortzetting op nieuwe pagina.
    let offset=0,max=Math.max(...cells.map(l=>l.length));
@@ -37,9 +37,9 @@ function createPdf(data){
   });y+=13;
  }
  const ref=window.ReferenceCheck,ctx=data.context||{},area=data.area||{rows:[]};const rows=area.rows||[];
- const wr=window.WellReport,wells=data.wells||wr?.build(area.points||[],rows,ctx)||[],over=wr?.table(wells,"above")||[],uncertain=wr?.table(wells,"uncertain")||[];
- const colors={above:C.orange,uncertain:C.amber,below:[.08,.49,.47],none:[.51,.57,.58]};
- const legend=[["above","Hoger dan referentie"],["uncertain","Onzeker"],["below","Geen hogere waarde aangetroffen"],["none","Geen vergelijkbare meting"]];
+ const wr=window.WellReport,wells=data.wells||wr?.build(area.points||[],rows,ctx)||[],over=wr?.table(wells,"above")||[],uncertain=wr?.table(wells,"uncertain")||[],limitHigh=wr?.table(wells,"limit_high")||[];
+ const colors={above:C.orange,uncertain:C.amber,limit_high:[.33,.48,.61],below:[.08,.49,.47],none:[.51,.57,.58]};
+ const legend=[["above","Hoger dan referentie"],["uncertain","Overige onzekere vergelijking"],["limit_high","Niet aangetoond; rapportagegrens boven toetswaarde"],["below","Geen hogere waarde aangetroffen"],["none","Geen vergelijkbare meting"]];
  function drawLegend(){for(const [state,label] of legend){need(15);circle(M+5,y-3,4,colors[state]);text(M+17,y,label,9,false,C.ink);y+=15;}para("Cirkel: SAD-peilbuis | G-code / ruit: BRO GMW-monitoringput | groene lijn: onderzoeksgebied | donkere ruit: lozingspunt",{size:8.5,color:C.muted,leading:11,after:5});}
  function mapBlock(im){const h=(R-M)*im.height/im.width;need(h+35);drawImage(im,M,y-8,R-M,h);y+=h+10;para(im.source||"",{size:8,leading:10,color:C.muted,after:5});}
  function fallbackMap(){const polys=area.geometry?.type==="Polygon"?[area.geometry.coordinates]:area.geometry?.type==="MultiPolygon"?area.geometry.coordinates:[];const pts=[...polys.flat(2),...wells.map(w=>w.xy)].filter(q=>Array.isArray(q)&&q.length>=2&&q.slice(0,2).every(Number.isFinite));if(!pts.length&&data.coord)pts.push(data.coord);if(!pts.length)return;
@@ -63,7 +63,7 @@ function createPdf(data){
  heading("Samenvatting grondwaterkwaliteit");
  para(area.status||"Geen brongegevens opgehaald.");
  if(!area.complete)para("De raadpleging is niet volledig of niet uitgevoerd. Dit is geen bewijs voor schone grondwaterkwaliteit.",{color:C.orange,bold:true});
- if(ref?.data&&rows.length){const a=ref.summarize(rows,ctx);banner("Meetwaarden (Excel): "+a.above+" hoger dan referentie  |  "+a.uncertain+" onzeker  |  "+a.below+" niet hoger / onder rapportagegrens  |  "+a.not_comparable+" niet vergelijkbaar");if(a.anomalous.length)para("Aandachtspunten: "+a.anomalous.join(", "));}
+ if(ref?.data&&rows.length){const a=ref.summarize(rows,ctx);banner("Meetwaarden (Excel, hoogste signaal per meting): "+a.above+" hoger dan referentie  |  "+a.uncertain+" anderszins onzeker  |  "+a.limit_high+" niet aangetoond, rapportagegrens boven toetswaarde  |  "+a.below+" niet hoger / voldoende lage rapportagegrens  |  "+a.not_comparable+" niet vergelijkbaar");if(a.anomalous.length)para("Aandachtspunten: "+a.anomalous.join(", "));}
  else para("Er zijn geen toetsbare historische analyseresultaten beschikbaar of de toetswaardentabel is niet geladen.",{color:C.muted});
  para("De aangeleverde Excel-waarden worden als afzonderlijke beoordelingsreferenties gebruikt. Streefwaarden zijn geen emissiegrenswaarden. Historische meetwaarden zijn geen analyse van het werkelijk te lozen water.");
  if(wr){
@@ -72,7 +72,8 @@ function createPdf(data){
   const widths=[91,81,66,74,108,89.28],headers=["Peilbuis / code","Stof","Meetwaarde","Toetswaarde","Referentie","Datum / monster"];
   const cells=v=>[v.well,v.substance,v.value,v.threshold,v.reference+(v.reason?" ("+v.reason+")":""),[v.date,v.sample,v.filter].filter(Boolean).join(" / ")];
   table(headers,widths,over.map(cells),{color:C.orange});
-  if(uncertain.length){heading("Onzekere vergelijkingen");para("Onder andere rapportagegrenzen boven de referentie; geen bewezen overschrijding.",{size:9,color:C.muted});table(headers,widths,uncertain.map(cells),{color:C.amber});}
+  if(limitHigh.length){heading("Niet aangetoond – rapportagegrens boven toetswaarde");para("De werkelijke concentratie is lager dan de gerapporteerde grens, maar die grens ligt boven de toetswaarde. Dit zijn geen aangetoonde overschrijdingen en geen bewijs dat aan de toetswaarde wordt voldaan.",{size:9,color:C.muted});table(headers,widths,limitHigh.map(v=>cells({...v,reason:""})),{color:colors.limit_high});}
+  if(uncertain.length){heading("Overige onzekere vergelijkingen");para("Bijvoorbeeld een ondergrens of een berekende somparameter; geen bewezen overschrijding.",{size:9,color:C.muted});table(headers,widths,uncertain.map(cells),{color:C.amber});}
  }
  if(area.geometry||data.coord||wells.length){
   newPage();heading("Kaart grondwaterkwaliteit");
@@ -80,7 +81,7 @@ function createPdf(data){
   if(data.wellMap){mapBlock(data.wellMap);if(data.wellMap.outletIncluded===false)para("Het lozingspunt ligt buiten het kaartvenster om peilbuizen leesbaar te houden.",{size:9,color:C.muted});if(data.wellMap.omitted)para("Bij "+data.wellMap.omitted+" dicht bij elkaar gelegen punten is het label weggelaten; de locaties en volledige stoffenlijst staan in de tabel.",{size:9,color:C.muted});}
   else fallbackMap();
   drawLegend();if(data.gmwStatus)para(data.gmwStatus,{size:9,color:C.muted});para("SAD: uitsluitend peilbuizen uit daadwerkelijk geraadpleegde onderzoeken. GMW: monitoringputten binnen het gebied, geen automatische GAR-kwaliteitstoets. Geen hogere waarde betekent niet dat grondwater schoon is.",{size:9,color:C.muted});
-  if(wells.length){heading("Peilbuizenoverzicht");table(["Code","Peilbuis / BRO-ID","Signaal","Stoffen boven / onzeker","WGS84 (lon, lat)"],[42,130,100,148,89.28],wells.map(w=>[w.code,[w.well,w.broId].filter((v,i,a)=>v&&a.indexOf(v)===i).join(" / "),wr.LABELS[w.state],(w.substances.length?"Hoger: "+w.substances.join(", "):"")+(w.uncertainSubstances.length?(w.substances.length?" | ":"")+"Onzeker: "+w.uncertainSubstances.join(", "):"")||"–",w.xy?w.xy.map(n=>n.toFixed(6)).join(", "):"Onbekend"]),{size:8.5});}
+  if(wells.length){heading("Peilbuizenoverzicht");table(["Code","Peilbuis / BRO-ID","Signaal","Stoffen / signalen","WGS84 (lon, lat)"],[42,130,100,148,89.28],wells.map(w=>[w.code,[w.well,w.broId].filter((v,i,a)=>v&&a.indexOf(v)===i).join(" / "),wr.LABELS[w.state],(w.substances.length?"Hoger: "+w.substances.join(", "):"")+(w.uncertainSubstances.length?(w.substances.length?" | ":"")+"Onzeker: "+w.uncertainSubstances.join(", "):"")+(w.limitHighSubstances?.length?((w.substances.length||w.uncertainSubstances.length)?" | ":"")+"Niet aangetoond, RG te hoog: "+w.limitHighSubstances.join(", "):"")||"–",w.xy?w.xy.map(n=>n.toFixed(6)).join(", "):"Onbekend"]),{size:8.5});}
  }
  if(data.trace){
   heading("Riooltracé schoonwater (HWA)");kv("Geselecteerde leiding",data.trace.start);kv("Zoekafstand",data.trace.radius+" m");para(data.trace.status||"Geen uitslag.");if(data.trace.reason)para(data.trace.reason,{size:9,color:C.muted});para("Geregistreerde aansluit-ID's tonen een topologische verbinding, geen bewezen afvoerrichting. Hoogteligging is indicatief. Controleer feitelijke uitmonding en gemeentelijke netwerkgegevens.",{color:C.teal,bold:true});
@@ -96,19 +97,19 @@ function createPdf(data){
  }
  if(rows.length){
   heading("Bijlage – historische analyseresultaten");para("Alle opgehaalde grondwatermetingen, ongeacht het zoekfilter in de viewer. Kolommen gemarkeerd met * horen bij de gekozen route of streefwaarde-instelling. Overige waarden zijn uitsluitend ter vergelijking.",{size:9,color:C.muted});
-  const sorted=rows.slice().sort((a,b)=>{const rank=r=>ref?.severity(ref.evaluate(r,ctx))==="above"?0:ref?.severity(ref.evaluate(r,ctx))==="uncertain"?1:2;return rank(a)-rank(b)||String(b.date).localeCompare(String(a.date))||String(a.substance).localeCompare(String(b.substance))});
+  const sorted=rows.slice().sort((a,b)=>{const rank=r=>ref?.severity(ref.evaluate(r,ctx))==="above"?0:ref?.severity(ref.evaluate(r,ctx))==="uncertain"?1:ref?.severity(ref.evaluate(r,ctx))==="limit_high"?2:3;return rank(a)-rank(b)||String(b.date).localeCompare(String(a.date))||String(a.substance).localeCompare(String(b.substance))});
   for(const r of sorted){
    const e=ref?.evaluate(r,ctx),signal=e&&ref.severity(e),val=(r.limit==="LT"?"< ":r.limit==="GT"?"> ":r.limit?r.limit+" ":"")+(r.value||"Geen waarde")+" "+(r.unit||"");
    const title=r.substance+"  |  "+val;
    const source=[r.broId,r.date||"Datum onbekend","Peilbuis "+(r.well||"?"),"Filter "+(r.upper||"?")+" - "+(r.lower||"?")+" "+(r.filterUnit||"m")+" "+(r.reference||""),"Monster "+(r.sample||"?"),r.conditionLabel,r.type].filter(Boolean).join(" · ");
    const tlines=wrap(title,10,R-M-18),slines=wrap(source,8,R-M-18);
    const tests=e?.tests||[],lines=tests.flatMap(t=>wrap((t.relevant?"* ":"  ")+t.label+": "+ref.display(t.value)+" "+t.unit+"  |  "+ref.states[t.state]+(t.reason?" ("+t.reason+")":""),8.5,R-M-20).map(l=>({l,t})));
-   if(r.officialComparison){const o=r.officialComparison;const lbl=o.state==="above"?"Hoger":o.state==="uncertain"?"Onzeker":o.state==="censored"?"Onder rapportagegrens":"Niet hoger";for(const l of wrap("HHNK tabel 3.1/3.2 (historische referentie): "+o.reference+" | "+lbl+(o.indicative?" (saneringsreferentie voor ontwatering)":""),8.5,R-M-20))lines.push({l,t:{state:o.state,relevant:true}});}
+   if(r.officialComparison){const o=r.officialComparison;const lbl=o.state==="above"?"Hoger":o.state==="uncertain"?"Onzekere vergelijking":o.state==="limit_high"?"Niet aangetoond; rapportagegrens boven toetswaarde":o.state==="censored"?"Niet aangetoond; rapportagegrens op of onder toetswaarde":"Niet hoger";for(const l of wrap("HHNK tabel 3.1/3.2 (historische referentie): "+o.reference+" | "+lbl+(o.indicative?" (saneringsreferentie voor ontwatering)":""),8.5,R-M-20))lines.push({l,t:{state:o.state,relevant:true}});}
    const blockH=15+tlines.length*13+slines.length*11+Math.max(1,lines.length)*12+9;
    need(Math.min(blockH, H-150));const start=y-11;rect(M,start,R-M,Math.min(blockH, H-53-start),signal==="above"?C.pale:C.soft,C.line);
    for(const l of tlines){text(M+9,y,l,10,true,signal==="above"?C.orange:C.ink);y+=13;}
    for(const l of slines){text(M+9,y,l,8,false,C.muted);y+=11;}
-   if(lines.length){for(const {l,t} of lines){text(M+9,y,l,8.5,t.state==="above"&&t.relevant,t.state==="above"?C.orange:t.state==="uncertain"?C.amber:C.ink);y+=12;}}
+   if(lines.length){for(const {l,t} of lines){text(M+9,y,l,8.5,t.state==="above"&&t.relevant,t.state==="above"?C.orange:t.state==="uncertain"?C.amber:t.state==="limit_high"?colors.limit_high:C.ink);y+=12;}}
    else{text(M+9,y,e?.reason||"Geen toetsing beschikbaar",8.5,false,C.muted);y+=12;}
    y+=13;
   }

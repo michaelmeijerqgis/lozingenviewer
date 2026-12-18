@@ -108,7 +108,7 @@ function comparison(row,context){
  const m=String(ref[1]).match(/^([\d.,]+)\s*(.+)$/);if(!m)return null;
  const value=ug(row.value,row.unit),limit=ug(m[1],m[2]);if(value==null||limit==null)return null;
  let state;
- if(row.limit==="LT")state=value>limit?"uncertain":"censored";
+ if(row.limit==="LT")state=value>limit+Math.max(1e-14,Math.abs(limit)*1e-12)?"limit_high":"censored";
  else if(row.limit==="GT")state=value>=limit?"above":"uncertain";
  else if(!row.limit)state=value>limit?"above":"not-above";
  else return null;
@@ -211,7 +211,7 @@ function renderResults(){
  if(!records.length){if(done.size)box.append(el("p","caption","Geen grondwatermeetwaarden in de geladen onderzoeken binnen het gebied."));return;}
  const ctx=callbacks.context();const term=filterText.trim().toLowerCase();
  const arr=records.filter(r=>!term||[r.substance,r.parameter,r.well,r.broId,r.sample,r.date].some(v=>String(v||"").toLowerCase().includes(term)));
- const severity=r=>{const c=comparison(r,ctx),ref=window.ReferenceCheck,e=ref?.evaluate(r,ctx),state=e&&ref.severity(e);return c?.state==="above"||state==="above"?0:c?.state==="uncertain"||state==="uncertain"?1:2;};
+ const severity=r=>{const c=comparison(r,ctx),ref=window.ReferenceCheck,e=ref?.evaluate(r,ctx),state=e&&ref.severity(e);return c?.state==="above"||state==="above"?0:c?.state==="uncertain"||state==="uncertain"?1:c?.state==="limit_high"||state==="limit_high"?2:3;};
  arr.sort((a,b)=>severity(a)-severity(b)||b.date.localeCompare(a.date)||a.substance.localeCompare(b.substance));
  const maxPage=Math.max(0,Math.ceil(arr.length/PAGE)-1);page=Math.min(page,maxPage);
  if(!arr.length){box.append(el("p","caption","Geen meetwaarden die voldoen aan het zoekfilter."));return;}
@@ -221,13 +221,13 @@ function renderResults(){
   card.append(el("div","caption",[r.date||"Datum onbekend",r.type,"Peilbuis "+str(r.well),"Filter "+str(r.filter)].join(" · ")));
   card.append(el("div","caption","Filterstelling: "+filterDepth(r)+" · Monster: "+str(r.sample)+" · "+str(r.conditionLabel)));
   const source=el("div","caption");source.innerHTML='<a href="'+SAD+'objects/'+esc(r.broId)+'" target="_blank" rel="noopener noreferrer">'+esc(r.broId)+'</a> · '+esc(r.quality||"Regime onbekend")+(r.review==="ja"?" · in onderzoek":"");card.append(source);
-  if(c){const label=c.state==="above"?"Historische waarde boven referentie":c.state==="uncertain"?"Rapportagegrens maakt vergelijking onzeker":c.state==="censored"?"Onder rapportagegrens; geen gemeten waarde":"Geen overschrijding in deze historische meetwaarde";card.append(el("div","analysis-ref",label+" · "+c.reference+(c.indicative?" (saneringsreferentie; geen norm voor ontwatering)":"")));}
+  if(c){const label=c.state==="above"?"Historische waarde boven referentie":c.state==="limit_high"?"Niet aangetoond – rapportagegrens boven toetswaarde; geen aangetoonde overschrijding":c.state==="uncertain"?"Ondergrens concentratie; vergelijking onzeker":c.state==="censored"?"Niet aangetoond – rapportagegrens op of onder toetswaarde":"Geen overschrijding in deze historische meetwaarde";card.append(el("div","analysis-ref",label+" · "+c.reference+(c.indicative?" (saneringsreferentie; geen norm voor ontwatering)":"")));}
   if(e){
     if(e.tests.length){
      const details=el("details","analysis-tests"),summary=el("summary","","Toetsing aangeleverde waarden");details.append(summary);
      const t=el("table","ref-table");t.innerHTML="<thead><tr><th>Referentie</th><th>Waarde</th><th>Signaal</th></tr></thead>";const body=el("tbody");
      for(const a of e.tests){const row=el("tr",a.relevant?"active-ref":"other-ref");row.append(el("td","",a.label),el("td","",ref.display(a.value)+" "+a.unit));const cell=el("td","",ref.states[a.state]);cell.classList.add("ref-"+a.state);if(a.reason)cell.append(el("small","",a.reason));row.append(cell);body.append(row);}
-     t.append(body);details.append(t);if(ref.severity(e)==="above"||ref.severity(e)==="uncertain")details.open=true;card.append(details);
+     t.append(body);details.append(t);if(["above","uncertain","limit_high"].includes(ref.severity(e)))details.open=true;card.append(details);
     }else card.append(el("div","caption",e.reason));
   }
   box.append(card);
@@ -256,15 +256,15 @@ function assessment(context){
  const ref=window.ReferenceCheck;
  if(ref?.data){
   const summary=ref.summarize(records,context);
-  body+=" Toetsing aangeleverde Excel-waarden bij gekozen route en streefwaarden: "+summary.above+" meetwaarden hoger, "+summary.uncertain+" onzeker, "+summary.below+" niet hoger/onder rapportagegrens, "+summary.not_comparable+" niet vergelijkbaar / geen relevante referentiewaarde.";
+  body+=" Toetsing aangeleverde Excel-waarden bij gekozen route en streefwaarden: "+summary.above+" meetwaarden hoger, "+summary.uncertain+" anderszins onzeker, "+summary.limit_high+" niet aangetoond (rapportagegrens boven toetswaarde), "+summary.below+" niet hoger of niet aangetoond bij voldoende lage rapportagegrens, "+summary.not_comparable+" niet vergelijkbaar / geen relevante referentiewaarde.";
   if(summary.anomalous.length)body+=" Aandachtspunten: "+summary.anomalous.slice(0,8).join(", ")+(summary.anomalous.length>8?" en overige stoffen":"")+".";
   body+=" De Excel-kolommen zijn afzonderlijke referenties; een overschrijding is een signaal, geen zelfstandige wettelijke conclusie.";
  }else body+=" De aangeleverde toetswaarden zijn nog niet beschikbaar.";
- const comparable=records.filter(r=>comparison(r,context)!=null),above=comparable.filter(r=>comparison(r,context)?.state==="above"),uncertain=comparable.filter(r=>comparison(r,context)?.state==="uncertain");
+ const comparable=records.filter(r=>comparison(r,context)!=null),above=comparable.filter(r=>comparison(r,context)?.state==="above"),uncertain=comparable.filter(r=>comparison(r,context)?.state==="uncertain"),limitHigh=comparable.filter(r=>comparison(r,context)?.state==="limit_high");
  if(above.length){const names=[...new Set(above.map(r=>r.substance))];body+=" "+above.length+" historische meetwaarde(n) boven de relevante saneringsreferentie: "+names.slice(0,8).join(", ")+(names.length>8?" en overige stoffen":"")+"."+(context.act!=="san"?" Dit is een indicatieve zorgplichtsignalering, geen wettelijke saneringsnorm voor ontwatering.":"");}
- else if(context.route==="opp"&&["aangewezen","niet_aangewezen"].includes(context.cat)&&context.s?.beheergebied===true)body+=comparable.length?" Geen waarde boven de referentie aangetroffen onder "+comparable.length+" direct vergelijkbare historische meetwaarden; niet alle stoffen, somparameters of eenheden zijn vergelijkbaar.":" Geen direct vergelijkbare historische waarden voor de geselecteerde oppervlaktewatercategorie gevonden.";
+ else if(context.route==="opp"&&["aangewezen","niet_aangewezen"].includes(context.cat)&&context.s?.beheergebied===true)body+=comparable.length?" Geen waarde boven de referentie aangetoond in de beoordeelde historische meetwaarden; niet alle waarden zijn volledig toetsbaar.":" Geen direct vergelijkbare historische waarden voor de geselecteerde oppervlaktewatercategorie gevonden.";
  else body+=" Geen numerieke vergelijking met de HHNK-oppervlaktewaternormen zolang route/watercategorie niet passend is vastgesteld.";
- if(uncertain.length)body+=" "+uncertain.length+" rapportagegrens/waarden vragen nadere beoordeling.";
+ if(limitHigh.length)body+=" "+limitHigh.length+" niet aangetoonde stoffen hebben een rapportagegrens boven de toetswaarde; geen aangetoonde overschrijding.";if(uncertain.length)body+=" "+uncertain.length+" overige onzekere vergelijkingen vragen nadere beoordeling.";
  const chloride=records.filter(r=>r.parameter==="508"&&!r.limit&&r.review!=="ja").map(r=>ug(r.value,r.unit)).filter(n=>n!=null).map(n=>n/1000);
  if(chloride.length)body+=" Historisch chloride: "+nat(chloride.reduce((a,b)=>Math.min(a,b),Infinity))+"–"+nat(chloride.reduce((a,b)=>Math.max(a,b),-Infinity))+" mg/l; vergelijk bij bronnering met het ontvangende water op basis van actuele informatie.";
  body+=" Controleer monsterdatum, filterdiepte, representativiteit en actuele kwaliteit van het feitelijk te lozen water. Historische grondwateranalyses zijn geen toetsingsmonster van de lozing.";
@@ -289,7 +289,7 @@ function renderWellMarkers(){
  for(const w of wells){if(!w.xy)continue;
   const color=window.WellReport.COLORS[w.state];const marker=L.circleMarker([w.xy[1],w.xy[0]],{pane:"analysisPoints",radius:w.state==="above"?7:5.5,color:"#fff",weight:1.5,fillColor:color,fillOpacity:.98,bubblingMouseEvents:false});
   marker.bindTooltip(w.code+" · "+(w.well||"Peilbuis")+" · "+window.WellReport.LABELS[w.state],{direction:"top"});
-  marker.bindPopup("<strong>"+esc(w.code+" · "+(w.well||"SAD-peilbuis"))+"</strong><br>"+esc(w.broId||"")+"<br>"+esc(window.WellReport.LABELS[w.state])+"<br>"+w.count+" meetwaarden"+(w.substances.length?"<br><strong>Hoger:</strong> "+esc(w.substances.join(", ")):"")+(w.uncertainSubstances.length?"<br><strong>Onzeker:</strong> "+esc(w.uncertainSubstances.join(", ")):"")+"<br><small>Historische grondwateranalyses, geen lozingsmonster.</small>");marker.addTo(measureLayer);
+  marker.bindPopup("<strong>"+esc(w.code+" · "+(w.well||"SAD-peilbuis"))+"</strong><br>"+esc(w.broId||"")+"<br>"+esc(window.WellReport.LABELS[w.state])+"<br>"+w.count+" meetwaarden"+(w.substances.length?"<br><strong>Hoger:</strong> "+esc(w.substances.join(", ")):"")+(w.uncertainSubstances.length?"<br><strong>Onzeker:</strong> "+esc(w.uncertainSubstances.join(", ")):"")+(w.limitHighSubstances.length?"<br><strong>Niet aangetoond; rapportagegrens boven toetswaarde:</strong> "+esc(w.limitHighSubstances.join(", ")):"")+"<br><small>Historische grondwateranalyses, geen lozingsmonster.</small>");marker.addTo(measureLayer);
  }
 }
 window.getAreaReport=()=>{const ctx=callbacks?.context();return {points:[...done.values()].flatMap(x=>x.locations||[]),label:area?.label||"Geen gebied geselecteerd",size:area?areaM2(area.geometry):null,geometry:area?.geometry||null,rows:records.map(r=>({...r,officialComparison:ctx?comparison(r,ctx):null})),status:statusText(),busy,searchState,complete:searchState==="ready"&&!busy&&done.size===candidates.length&&!searchLimit&&!failures.size&&!missingCoordinates,studies:candidates.map(c=>({id:c.id,name:c.name,date:c.date,state:done.has(c.id)?"Geraadpleegd":failures.has(c.id)?"Mislukt":"Niet geraadpleegd"})),missingCoordinates,insidePoints,searchLimit};};
