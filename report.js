@@ -62,7 +62,8 @@ function createPdf(data){
  kv("Onderzoeksgebied",area.label);if(area.size!=null)kv("Oppervlakte",Math.round(area.size).toLocaleString("nl-NL")+" m² (indicatief)");
  heading("Samenvatting grondwaterkwaliteit");
  para(area.status||"Geen brongegevens opgehaald.");
- if(!area.complete)para("De raadpleging is niet volledig of niet uitgevoerd. Dit is geen bewijs voor schone grondwaterkwaliteit.",{color:C.orange,bold:true});
+ if(!area.complete)para("De bronraadpleging is niet volledig of niet uitgevoerd. Dit is geen bewijs voor schone grondwaterkwaliteit.",{color:C.orange,bold:true});
+ if(area.studyStats?.excluded)para(area.studyStats.excluded+" relevant(e) onderzoek(en) door gebruiker uitgesloten; deze gegevens zijn niet meegenomen in de toetsing, kaart of meetwaardentabel. Zie onderzoeksselectie.",{color:C.amber,bold:true});
  if(ref?.data&&rows.length){const a=ref.summarize(rows,ctx);banner("Meetwaarden (Excel, hoogste signaal per meting): "+a.above+" hoger dan referentie  |  "+a.uncertain+" anderszins onzeker  |  "+a.limit_high+" niet aangetoond, rapportagegrens boven toetswaarde  |  "+a.below+" niet hoger / voldoende lage rapportagegrens  |  "+a.not_comparable+" niet vergelijkbaar");if(a.anomalous.length)para("Aandachtspunten: "+a.anomalous.join(", "));}
  else para("Er zijn geen toetsbare historische analyseresultaten beschikbaar of de toetswaardentabel is niet geladen.",{color:C.muted});
  para("De aangeleverde Excel-waarden worden als afzonderlijke beoordelingsreferenties gebruikt. Streefwaarden zijn geen emissiegrenswaarden. Historische meetwaarden zijn geen analyse van het werkelijk te lozen water.");
@@ -92,8 +93,11 @@ function createPdf(data){
  heading("Resultaten en aandachtspunten");
  for(const r of data.result||[]){para(r.title,{bold:true,size:10,after:2});para(r.text);}
  if((data.ruleTable||[]).length){heading("Grenswaarden volgens gekozen HHNK-watercategorie");for(const [a,b] of data.ruleTable)kv(a,b);}
- if(area.studies?.length){heading("Geraadpleegde SAD-onderzoeken");
-  for(const st of area.studies)para(st.id+"  |  "+(st.date||"datum onbekend")+"  |  "+st.state+"  |  "+(st.name||""),{size:9,leading:12,after:2});
+ if(area.studies?.length){heading("Onderzoeksselectie SAD");
+  if(area.studyStats){const st=area.studyStats;para(st.found+" kandidaatonderzoeken | "+st.loaded+" geraadpleegd | "+st.included+" relevant en meegenomen | "+st.excluded+" uitgesloten | "+st.irrelevant+" zonder peilbuis binnen gebied | "+st.unknown+" locatie onbekend | "+st.failed+" mislukt | "+st.pending+" nog niet geraadpleegd.",{size:9});}
+  const relevant=area.studyStats?area.studies.filter(st=>st.relevant||st.unresolved):area.studies;
+  if(relevant.length)table(["BRO-ID / rapportdatum","Onderzoek","Status"],[120,220,169.28],relevant.map(st=>[st.id+" / "+(st.date||"datum onbekend"),st.name||"",st.state]),{size:8.5});
+  if(area.studyStats?.irrelevant)para("Onderzoeken zonder peilbuis binnen het gebied zijn automatisch buiten de toetsing gehouden.",{size:9,color:C.muted});
  }
  if(rows.length){
   heading("Bijlage – historische analyseresultaten");para("Alle opgehaalde grondwatermetingen, ongeacht het zoekfilter in de viewer. Kolommen gemarkeerd met * horen bij de gekozen route of streefwaarde-instelling. Overige waarden zijn uitsluitend ter vergelijking.",{size:9,color:C.muted});

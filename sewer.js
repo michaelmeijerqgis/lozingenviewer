@@ -41,10 +41,10 @@ async function reload(seq){
  if(checks.lozing.checked)jobs.push(["lozingspunten",fetchFeatures("beheerlozing",bb,controller.signal)]);
  if(checks.uitlaat.checked)jobs.push(["uitlaatconstructies",fetchFeatures("beheerbouwwerk",bb,controller.signal)]);
  const results=await Promise.allSettled(jobs.map(x=>x[1]));if(seq!==sequence)return;
- let count=0,partial=false,fail=[];
+ let count=0,partial=false,fail=[],sourceLines=null;
  results.forEach((res,i)=>{
   if(res.status!=="fulfilled"){fail.push(jobs[i][0]);return;}
-  partial=partial||res.value.truncated;const isPoint=jobs[i][0]!=="leidingen",isOut=jobs[i][0]==="uitlaatconstructies";
+  partial=partial||res.value.truncated;const isPoint=jobs[i][0]!=="leidingen",isOut=jobs[i][0]==="uitlaatconstructies";if(!isPoint)sourceLines=res.value.features;
   for(const f of res.value.features){
    if(isOut&&ending(f.properties?.type)!=="Uitlaatconstructie")continue;
    const key=isOut?"uitlaat":isPoint?"lozing":kind(f.properties||{});if(!checks[key]?.checked)continue;
@@ -53,23 +53,64 @@ async function reload(seq){
    }catch(e){partial=true;}
   }
  });
- status.textContent=(fail.length?"Bronfout bij "+fail.join(", ")+". ":"")+count+" getoonde objecten"+(partial?" · bronlimiet / onvolledige weergave":"")+". "+(!count&&!fail.length?"Geen gegevens in deze uitsnede; controleer de gemeente.":"Dekking verschilt per gemeente; gebruik Volg HWA-riool voor een geregistreerd tracé.");
+ status.textContent=(fail.length?"Bronfout bij "+fail.join(", ")+". ":"")+count+" getoonde objecten"+(partial?" · bronlimiet / onvolledige weergave":"")+". "+(sourceLines?coverageText(sourceLines,partial):!count&&!fail.length?"Geen objecten in de bronuitsnede.": "Selecteer de leidinglaag voor dekking en tracé.");
 }
 function init(m,options={}){map=m;traceOptions=options;status=document.getElementById("sewerStatus");const box=document.getElementById("sewerLayers");map.createPane("sewerLines");map.getPane("sewerLines").style.zIndex=434;map.createPane("sewerPoints");map.getPane("sewerPoints").style.zIndex=454;
  for(const d of defs){const l=document.createElement("label");l.className="layer-row";const cb=document.createElement("input");cb.type="checkbox";const sw=document.createElement("span");sw.className="swatch";sw.style.color=d.color;sw.style.background=d.color;const label=document.createElement("span");label.className="layer-text";label.textContent=d.label;l.append(cb,sw,label);box.append(l);checks[d.key]=cb;groups[d.key]=L.layerGroup().addTo(map);cb.addEventListener("change",schedule);}
  map.on("moveend",schedule);
  map.createPane("traceLines");map.getPane("traceLines").style.zIndex=448;map.createPane("tracePoints");map.getPane("tracePoints").style.zIndex=462;traceGroup=L.layerGroup().addTo(map);tracePoints=L.layerGroup().addTo(map);
  const $=id=>document.getElementById(id);
- $("traceSelect").onclick=()=>{if(traceMode){cancelSelection();return;}traceOptions.cancelAreaMode?.();traceMode=true;map.closePopup();map.getContainer().classList.add("sewer-selecting");$("traceSelect").classList.add("trace-pick");$("traceSelect").textContent="Selectie annuleren";$("traceStatus").textContent="Klik op of vlak naast een blauwe HWA-leiding. De dichtstbijzijnde geregistreerde leiding wordt gezocht.";setTraceHint("Klik op of vlak naast een blauwe HWA-leiding.");if(!checks.hem.checked)checks.hem.click();if(map.getZoom()<17)map.setZoom(17);else if(!visibleHwa.length)schedule();};
- // Vang kaartklikken tijdens de expliciete selectie op vóór de andere kaartlagen,
- // zodat een overlappende peilbuis, Canvas-overlay of waterlaag dit niet blokkeert.
- map.getContainer().addEventListener("click",ev=>{if(!traceMode||ev.target?.closest?.(".leaflet-control,.leaflet-popup")||map.dragging?.moved?.())return;ev.preventDefault();ev.stopImmediatePropagation();pickAt(map.mouseEventToLatLng(ev));},true);
+ $("traceSelect").onclick=()=>{if(traceMode){cancelSelection();return;}enterPickMode();};
+ $("traceList").onclick=()=>{enterPickMode();const q=traceOptions.getReferencePoint?.()||map.getCenter();const r=Number($("traceListRadius").value)||100;loadNear(q,r,false);};
+ // Vang kaartklikken op voor alle onderliggende Leaflet-lagen; een sleepbeweging
+ // wordt apart herkend. Directe selectie bij schoonwaterriool geldt alleen als
+ // er geen onderzoeksgebied/lozingspunt wordt ingetekend.
+ let down=null,dragged=false;
+ map.getContainer().addEventListener("pointerdown",ev=>{down=[ev.clientX,ev.clientY];dragged=false;},true);
+ map.getContainer().addEventListener("pointermove",ev=>{if(down&&Math.hypot(ev.clientX-down[0],ev.clientY-down[1])>8)dragged=true;},true);
+ map.getContainer().addEventListener("pointerup",()=>{down=null;},true);
+ map.getContainer().addEventListener("click",ev=>{
+  if(ev.target?.closest?.(".leaflet-control,.leaflet-popup")||dragged){dragged=false;return;}
+  if(!traceMode&&!traceOptions.canDirectPick?.())return;
+  const ll=map.mouseEventToLatLng(ev);
+  if(!traceMode){const matches=matchPixels(ll,12);if(!matches.length)return;ev.preventDefault();ev.stopImmediatePropagation();enterPickMode(false);pickMatches(matches);return;}
+  ev.preventDefault();ev.stopImmediatePropagation();pickAt(ll);
+ },true);
  $("traceClear").onclick=clearTrace;
  $("traceRadius").onchange=()=>{if(traceStart)startTrace(traceStart,traceOrigin);};
 
 }
 const get=id=>document.getElementById(id),fmt=n=>Math.round(n).toLocaleString("nl-NL");
 function clearTrace(){traceWork?.abort();traceSeq++;leaveMode();traceStart=null;traceData=null;traceOrigin=null;traceGroup?.clearLayers();tracePoints?.clearLayers();get("traceSelect").textContent="Kies HWA-leiding op de kaart";get("traceStatus").textContent="";get("traceResults").replaceChildren();get("traceClear").disabled=true;traceOptions.changed?.();}
+function coverageText(features,partial=false){
+ const h=features.filter(f=>window.SewerTraceLogic?.hwa(f)).length,v=features.filter(f=>kind(f.properties||{})==="vuil").length,m=features.filter(f=>kind(f.properties||{})==="gemengd").length;
+ const board=features.filter(f=>(f.properties?.dataset||"").toLowerCase().includes("waterschappenafvalwaterketen")).length;
+ return "PDOK in deze uitsnede: "+h+" HWA, "+v+" vuilwater, "+m+" gemengd"+(board?" · "+board+" waterschapsleidingen/segmenten":"")+". "+(!h&&!v&&!m?"Geen gemeentelijke stelsels met herkenbaar type in de opgehaalde bron; dit betekent niet dat er geen riolering ligt. Vraag gegevens bij de gemeente.":!h?"Geen HWA in de opgehaalde bron; controleer de gemeente.":"Dekking kan per gemeente verschillen.")+(partial?" Bronresultaat mogelijk onvolledig.":"");
+}
+function enterPickMode(zoom=true){
+ traceOptions.cancelAreaMode?.();traceMode=true;map.closePopup();get("tracePanel").open=true;map.getContainer().classList.add("sewer-selecting");get("traceSelect").classList.add("trace-pick");get("traceSelect").textContent="Selectie annuleren";get("traceStatus").textContent="Klik op of nabij een blauwe HWA-leiding, of zoek leidingen via de lijst.";setTraceHint("Klik op of nabij een blauwe HWA-leiding.");
+ if(!checks.hem.checked)checks.hem.click();if(zoom&&map.getZoom()<17)map.setZoom(17);else if(!visibleHwa.length)schedule();
+}
+function matchPixels(latlng,tolerance){
+ const zoom=map.getZoom(),project=q=>{const p=map.project([q[1],q[0]],zoom);return [p.x,p.y];};return window.SewerTraceLogic.nearClick(visibleHwa,project([latlng.lng,latlng.lat]),project,tolerance);
+}
+function pickList(items,description,unit="m"){
+ const box=get("traceResults");box.replaceChildren();get("traceStatus").textContent=description;if(!items.length)return;
+ const list=document.createElement("div");list.className="trace-near-list";
+ for(const c of items.slice(0,30)){const p=c.f.properties||{},b=document.createElement("button");b.type="button";b.className="secondary trace-selection-btn";b.textContent=(p.naam||p.uri||"HWA-leiding")+" · "+((p.dataset||"").split("dataset=").pop()||"onbekende dataset")+" · "+Math.round(c.distance)+" "+unit;b.onclick=()=>startTrace(c.f,c.xy);list.append(b);}
+ box.append(list);
+}
+async function loadNear(latlng,radius,fromClick=false){
+ if(!traceMode||!latlng)return false;
+ const seq=++pickSeq;pickWork?.abort();const request=pickWork=new AbortController(),timeout=setTimeout(()=>request.abort(),20000),q=[latlng.lng,latlng.lat],mx=111195*Math.cos(q[1]*Math.PI/180),my=111195,project=p=>[(p[0]-q[0])*mx,(p[1]-q[1])*my];
+ get("traceStatus").textContent="Geregistreerde HWA-leidingen binnen "+radius+" m ophalen…";get("traceResults").replaceChildren();
+ try{const data=await fetchFeatures("beheerleiding",bbox(q,radius),request.signal,4);if(!traceMode||seq!==pickSeq)return true;
+  const items=window.SewerTraceLogic.nearClick(data.features,[0,0],project,radius);
+  if(!items.length){pickList([],coverageText(data.features,data.truncated)+" Geen HWA-leiding binnen "+radius+" m. Probeer een grotere zoekafstand.");return true;}
+  pickList(items,items.length+" geregistreerde HWA-leidingen binnen "+radius+" m"+(fromClick?" rond je klik":" rond het lozingspunt of kaartcentrum")+". Kies de gewenste leiding (maximaal 30 dichtstbijzijnde getoond)."+(data.truncated?" Bronlimiet bereikt.":""));
+ }catch(e){if(traceMode&&seq===pickSeq)get("traceStatus").textContent="PDOK-leidingen konden niet worden opgehaald ("+(e.name==="AbortError"?"tijdslimiet":String(e.message||e))+"). Probeer opnieuw.";}
+ finally{clearTimeout(timeout);if(pickWork===request)pickWork=null;}return true;
+}
 function setTraceHint(t){const h=get("mapHint");if(h)h.textContent=t;}
 function leaveMode(){traceMode=false;pickWork?.abort();pickWork=null;pickSeq++;map?.getContainer().classList.remove("sewer-selecting");get("traceSelect")?.classList.remove("trace-pick");get("traceSelect").textContent="Kies HWA-leiding op de kaart";setTraceHint("Klik op het werkelijke lozingspunt in het ontvangende water.");}
 function cancelSelection(){if(!traceMode)return;leaveMode();get("traceStatus").textContent="Selectie geannuleerd.";if(!traceData)get("traceResults").replaceChildren();}
@@ -80,19 +121,10 @@ function pickMatches(candidates){const box=get("traceResults");box.replaceChildr
 }
 async function pickAt(latlng){
  if(!traceMode)return false;
- const seq=++pickSeq;pickWork?.abort();pickWork=null;
- const pt=map.latLngToContainerPoint(latlng),zoom=map.getZoom(),project=q=>{const p=map.project([q[1],q[0]],zoom);return [p.x,p.y];},screen=project([latlng.lng,latlng.lat]),tolerance=16;
- const local=window.SewerTraceLogic.nearClick(visibleHwa,screen,project,tolerance);
- if(local.length){pickMatches(local);return true;}
- // Als de laag nog laadt of de kaartbron gedeeltelijk is: vraag een kleine uitsnede direct op.
- const ul=map.containerPointToLatLng([pt.x-tolerance-5,pt.y-tolerance-5]),lr=map.containerPointToLatLng([pt.x+tolerance+5,pt.y+tolerance+5]);
- const bounds=[Math.min(ul.lng,lr.lng),Math.min(ul.lat,lr.lat),Math.max(ul.lng,lr.lng),Math.max(ul.lat,lr.lat)];
- const request=pickWork=new AbortController(),timeout=setTimeout(()=>request.abort(),15000);
- get("traceStatus").textContent="HWA-leidingen rond je klik ophalen…";get("traceResults").replaceChildren();
- try{const data=await fetchFeatures("beheerleiding",bounds,request.signal,2);if(!traceMode||seq!==pickSeq)return true;pickMatches(window.SewerTraceLogic.nearClick(data.features,screen,project,tolerance));}
- catch(e){if(traceMode&&seq===pickSeq)get("traceStatus").textContent="HWA-leidingen konden niet worden opgehaald. Probeer opnieuw; controleer de PDOK-bronstatus.";}
- finally{clearTimeout(timeout);if(pickWork===request)pickWork=null;}return true;
+ const local=matchPixels(latlng,18);if(local.length){pickWork?.abort();pickSeq++;pickMatches(local);return true;}
+ return loadNear(latlng,75,true);
 }
+function tryDirectPick(latlng){if(traceMode||!traceOptions.canDirectPick?.())return false;const matches=matchPixels(latlng,12);if(!matches.length)return false;enterPickMode(false);pickMatches(matches);return true;}
 function bbox(q,r){const dx=r/(111195*Math.cos(q[1]*Math.PI/180)),dy=r/111195;return [q[0]-dx,q[1]-dy,q[0]+dx,q[1]+dy];}
 function water(pt){return traceOptions.inspectWater?.(pt)||"Watercategorie onbekend; controleer het ontvangende water."}
 function title(x){const p=x.f.properties||{};return (x.kind==="uitlaat"?"Uitlaatconstructie":"Overstort")+": "+(p.naam||p.uri||"Onbekend");}
@@ -120,7 +152,7 @@ function renderTrace(fit=false){const box=get("traceResults");box.replaceChildre
 async function startTrace(f,q){
  if(!q||!window.SewerTraceLogic?.hwa(f))return;
  traceOptions.cancelAreaMode?.();leaveMode();map.closePopup();traceWork?.abort();const version=++traceSeq;traceWork=new AbortController();const thisWork=traceWork,timeout=setTimeout(()=>thisWork.abort(),60000),signal=thisWork.signal;
- traceStart=f;traceOrigin=q;traceData=null;traceGroup.clearLayers();tracePoints.clearLayers();traceIndex=0;get("traceClear").disabled=false;get("traceResults").replaceChildren();const r=Number(get("traceRadius").value)||500,bb=bbox(q,r);
+ traceStart=f;traceOrigin=q;traceData=null;traceGroup.clearLayers();tracePoints.clearLayers();for(const line of window.SewerTraceLogic.lines(f))if(line.length>1)L.polyline(line.map(c=>[c[1],c[0]]),{pane:"traceLines",color:"#82368c",weight:8,opacity:.95,interactive:false}).addTo(traceGroup);traceIndex=0;get("traceClear").disabled=false;get("traceResults").replaceChildren();const r=Number(get("traceRadius").value)||500,bb=bbox(q,r);
  get("traceStatus").textContent="Geselecteerd: "+(f.properties?.naam||f.properties?.uri||"HWA-leiding")+". Netwerk en geregistreerde uitlaten ophalen…";traceOptions.changed?.();
  const sources=["beheerleiding","beheerlozing","beheerbouwwerk"];try{
   const result=await Promise.allSettled(sources.map(c=>fetchFeatures(c,bb,signal,6)));if(version!==traceSeq)return;
@@ -129,13 +161,13 @@ async function startTrace(f,q){
   traceData=window.SewerTraceLogic.trace(f,features(le),[...features(lo),...features(bu)],{origin:q});traceData.radius=r;traceData.sourceIssues=sourceIssues;traceData.origin=q.slice(0,2);traceData.time=new Date().toLocaleString("nl-NL",{timeZone:"Europe/Amsterdam"});
   get("traceStatus").textContent="Geselecteerd: "+(f.properties?.naam||f.properties?.uri||"HWA-leiding")+" · "+traceData.edges+" HWA-leidingen met aansluit-ID's · "+traceData.connected+" in verbonden component · zoekafstand "+r+" m."+(traceData.missing?" "+traceData.missing+" leidingen zonder volledige aansluit-ID's.":"")+(sourceIssues.length?" Onvolledige bronraadpleging: "+sourceIssues.join(", ")+".":"")+" Zoekgebied is begrensd; ook buiten deze uitsnede kunnen uitlaten liggen.";
   renderTrace(true);
- }catch(e){if(version===traceSeq){get("traceStatus").textContent="Tracé kon niet worden berekend. "+String(e.message||e);console.warn(e);}}
+ }catch(e){if(version===traceSeq){get("traceStatus").textContent="Leiding geselecteerd: "+(f.properties?.naam||f.properties?.uri||"HWA-leiding")+". Tracé kon niet worden berekend. "+String(e.message||e);console.warn(e);}}
  finally{clearTimeout(timeout);if(version===traceSeq){traceWork=null;traceOptions.changed?.();}}
 }
 function reportTrace(){
  if(!traceStart)return null;const p=traceStart.properties||{},d=traceData,x=d?.results[traceIndex];
- return {start:p.naam||p.uri||"HWA-leiding",origin:traceOrigin,radius:Number(get("traceRadius").value),status:get("traceStatus").textContent,connected:d?.totalMatches||0,reason:d?.reason||"",time:d?.time||"",candidates:(d?.results||[]).map(c=>({name:title(c),dataset:(c.f.properties.dataset||"").split("dataset=").pop(),id:c.f.properties.uri,pt:c.pt,length:c.length,water:water(c.pt),direction:direction(c),selected:c===x})),nearby:!d?.results.length?(d?.nearby||[]).map(c=>({name:title(c),pt:c.pt,straight:c.straight,water:water(c.pt)})):[],path:x?.geometry||[],outlet:x?.pt||null,startLines:d?.startLines||[]};
+ return {start:p.naam||p.uri||"HWA-leiding",origin:traceOrigin,radius:Number(get("traceRadius").value),status:get("traceStatus").textContent,connected:d?.totalMatches||0,reason:d?.reason||"",time:d?.time||"",candidates:(d?.results||[]).map(c=>({name:title(c),dataset:(c.f.properties.dataset||"").split("dataset=").pop(),id:c.f.properties.uri,pt:c.pt,length:c.length,water:water(c.pt),direction:direction(c),selected:c===x})),nearby:!d?.results.length?(d?.nearby||[]).map(c=>({name:title(c),pt:c.pt,straight:c.straight,water:water(c.pt)})):[],path:x?.geometry||[],outlet:x?.pt||null,startLines:d?.startLines||window.SewerTraceLogic.lines(traceStart)};
 }
-window.sewerSelectionActive=()=>traceMode;window.handleSewerClick=e=>pickAt(e.latlng);window.cancelSewerSelection=cancelSelection;window.getSewerTraceReport=reportTrace;window.refreshSewerTrace=()=>{if(traceData)renderTrace(false);};
-window.initSewer=init;window.SewerClassification=kind;
+window.sewerSelectionActive=()=>traceMode;window.tryDirectSewerClick=e=>tryDirectPick(e.latlng);window.handleSewerClick=e=>pickAt(e.latlng);window.cancelSewerSelection=cancelSelection;window.getSewerTraceReport=reportTrace;window.refreshSewerTrace=()=>{if(traceData)renderTrace(false);};
+window.initSewer=init;window.SewerClassification=kind;window.SewerCoverageText=coverageText;
 })();

@@ -124,9 +124,9 @@ Bron: https://www.pdok.nl/ogc-webservices/-/article/bro-milieuhygi%C3%ABnisch-bo
   voor incidentele SAD-raadpleging.
 - Klik **Zoek grondwateranalyses**. Een POST naar de openbare
   BRO SAD-service `https://publiek.broservices.nl/sq/sad/v1/characteristics/searches`
-  zoekt kandidaatonderzoeken op de omhullende rechthoek. Bij maximaal
-  8 kandidaten worden deze direct geraadpleegd; bij meer kiest de gebruiker
-  maximaal 8 per opvraging. Geen landsdekkende bulkdownload of bevraging
+  zoekt kandidaatonderzoeken op de omhullende rechthoek. Sinds versie 0.8
+  worden alle gevonden kandidaten automatisch opgehaald, met maximaal drie
+  gelijktijdige verzoeken. Geen landsdekkende bulkdownload of bevraging
   bij kaartnavigatie. Een individuele SAD-XML is beperkt tot 15 MB.
   Bij onvolledige raadpleging, ontbrekende coördinaten of bronfouten
   wordt dit vermeld. Onderzoekscontouren zijn geen meetpuntlocaties:
@@ -238,3 +238,26 @@ Bron: https://www.pdok.nl/ogc-webservices/-/article/bro-milieuhygi%C3%ABnisch-bo
   als er geen zichtbare HWA-leiding nabij de klik is. Bij meerdere bijna
   even nabije leidingen kiest de gebruiker. Deze klikselectie staat los van
   de netwerktoetsing op exacte aansluit-ID's.
+
+## Versie 0.8 – automatische onderzoeksselectie en aanvullende rioolselectie
+
+- Na de lozingscheck worden alle gevonden SAD-kandidaatonderzoeken automatisch
+  opgevraagd, met maximaal drie gelijktijdige verzoeken. Alleen onderzoeken
+  met ten minste één peilbuis binnen het geselecteerde gebied worden standaard
+  meegenomen. De gebruiker kan ze daarna uitvinken en opnieuw aanvinken,
+  zonder een nieuw BRO-verzoek. Puntgeometrieën en meetwaarden van uitgesloten
+  onderzoeken vallen buiten de beoordeling, toetskaart, PDF en CSV.
+- De voortgang toont ook ongebruikte, onbekende, mislukte en nog niet geladen
+  onderzoeken. De opvraging kan worden gestopt en hervat. Rapportage vermeldt
+  de onderzoeksselectie en eventuele ontbrekende broninformatie. De limieten
+  van BRO-zoekresultaat, onderzoeksgebied en afzonderlijke XML-bestanden
+  blijven van toepassing.
+- Bij schoonwaterriool kan een zichtbare HWA-leiding rechtstreeks worden
+  aangeklikt wanneer geen andere selectiemodus actief is. Een onafhankelijke
+  lijst met HWA-leidingen rond het lozingspunt (of kaartcentrum) kan worden
+  opgevraagd met een straal van 50–500 m. De geselecteerde leiding wordt direct
+  gemarkeerd; netwerkberekening blijft gebaseerd op exacte aansluit-ID's.
+- De status van PDOK toont aantallen herkenbare HWA-, vuilwater-, gemengde
+  en waterschapsleidingen in de opgevraagde uitsnede. Een ontbrekend
+  gemeentelijk stelsel in de bron is geen bewijs dat geen riool aanwezig is.
+  Bij ontbrekende dekking moeten de gegevens bij de gemeente worden opgevraagd.
