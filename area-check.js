@@ -6,7 +6,7 @@ const PARCEL="https://api.pdok.nl/kadaster/brk-kadastrale-kaart/ogc/v1/collectio
 const PARCEL_WMS="https://service.pdok.nl/kadaster/brk-kadastrale-kaart/wms/v5_0";
 const LOAD_CONCURRENCY=3, MAX_BYTES=15*1024*1024, MAX_SPAN_KM=2, PAGE=25;
 let map,callbacks,area=null,areaLayer,preview,measureLayer,parcelLayer,mode=null,vertices=[],scopeVersion=0,modeVersion=0,work=null;
-let candidates=[],records=[],done=new Map(),failures=new Map(),searchState="not-started",searchLimit=false,excludedStudies=new Set(),busy=false,lookup=null,page=0,filterText="",missingCoordinates=0,unknownLocationStudies=0,outsidePoints=0,insidePoints=0,missingAnalyses=0;
+let planned=new Set(),periodStart="",fallbackEnabled=true,defaultCutoff="",candidates=[],records=[],done=new Map(),failures=new Map(),searchState="not-started",searchLimit=false,excludedStudies=new Set(),busy=false,lookup=null,page=0,filterText="",missingCoordinates=0,unknownLocationStudies=0,outsidePoints=0,insidePoints=0,missingAnalyses=0;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[x]));
 const el=(tag,cls="",text="")=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n;};
@@ -117,16 +117,16 @@ function comparison(row,context){
 function rowValue(row){return (row.limit==="LT"?"< ":row.limit==="GT"?"> ":row.limit?row.limit+" ":"")+(row.value||"Geen waarde")+(row.unit?" "+row.unit:"");}
 function filterDepth(r){return (r.upper||r.lower)?(r.upper||"?")+" – "+(r.lower||"?")+" "+(r.filterUnit||"m")+" · "+(r.reference||"referentie onbekend"):"Onbekend";}
 function resetData(){
- scopeVersion++;work?.abort();work=null;busy=false;searchState="not-started";searchLimit=false;candidates=[];records=[];done.clear();failures.clear();excludedStudies.clear();page=0;filterText="";missingCoordinates=outsidePoints=insidePoints=missingAnalyses=unknownLocationStudies=0;
+ scopeVersion++;planned.clear();work?.abort();work=null;busy=false;searchState="not-started";searchLimit=false;candidates=[];records=[];done.clear();failures.clear();excludedStudies.clear();page=0;filterText="";missingCoordinates=outsidePoints=insidePoints=missingAnalyses=unknownLocationStudies=0;
  measureLayer?.clearLayers();$("analysisFilter").value="";renderStudies();renderResults();callbacks.changed();
 }
 function setArea(g,label){
  const error=validScope(g);if(error){$("areaStatus").textContent=error;return false;}
- area={geometry:g,label};areaLayer.clearLayers();L.geoJSON(g,{pane:"researchArea",interactive:false,style:{color:"#087c85",weight:3,fillColor:"#4fb8ba",fillOpacity:.13,dashArray:"6 4"}}).addTo(areaLayer);
+ window.SewerNearby?.clear();area={geometry:g,label};areaLayer.clearLayers();L.geoJSON(g,{pane:"researchArea",interactive:false,style:{color:"#087c85",weight:3,fillColor:"#4fb8ba",fillOpacity:.13,dashArray:"6 4"}}).addTo(areaLayer);
  resetData();$("areaInfo").textContent=label+" · ca. "+nat(Math.round(areaM2(g)))+" m²";$("areaInfo").className="area-selected";$("areaClear").disabled=false;$("analysisSearch").disabled=false;
  return true;
 }
-function clearArea(){endMode();area=null;areaLayer.clearLayers();resetData();$("areaInfo").className="empty";$("areaInfo").textContent="Nog geen onderzoeksgebied geselecteerd.";$("areaClear").disabled=true;$("analysisSearch").disabled=false;$("areaStatus").textContent="";}
+function clearArea(){endMode();window.SewerNearby?.clear();area=null;areaLayer.clearLayers();resetData();$("areaInfo").className="empty";$("areaInfo").textContent="Nog geen onderzoeksgebied geselecteerd.";$("areaClear").disabled=true;$("analysisSearch").disabled=false;$("areaStatus").textContent="";}
 function setHint(t){$("mapHint").textContent=t;}
 function endMode(){modeVersion++;mode=null;vertices=[];preview.clearLayers();if(map.hasLayer(parcelLayer))map.removeLayer(parcelLayer);map.doubleClickZoom.enable();
  $("areaFinish").hidden=true;$("areaUndo").hidden=true;$("areaCancel").hidden=true;$("areaDraw").classList.remove("active");$("areaParcel").classList.remove("active");$("outletMode").classList.remove("active");$("analysisSearch").disabled=busy;setHint("Klik op het werkelijke lozingspunt in het ontvangende water.");}
@@ -160,24 +160,30 @@ async function handleClick(ev){
 // uit de ligging van de peilbuizen in het SAD-object, niet uit de zoekrechthoek.
 function isRelevant(result){return !!result&&result.inside>0;}
 function activeResults(){return [...done.entries()].filter(([id,result])=>isRelevant(result)&&!excludedStudies.has(id)).map(([,result])=>result);}
+function recent(st){return !periodStart||(/^\d{4}-\d{2}-\d{2}/.test(st.date)&&st.date.slice(0,10)>=periodStart);}
+function qualifying(){return [...done.values()].filter(r=>isRelevant(r)&&r.rows.some(x=>x.type==="Laboratorium"&&x.value!==""&&x.review!=="ja")).length;}
+function olderCandidates(){return candidates.filter(st=>!planned.has(st.id)&&!recent(st));}
+function needsOlder(){return fallbackEnabled&&!!periodStart&&qualifying()<3&&olderCandidates().length>0;}
+function needsLoad(){return candidates.some(st=>planned.has(st.id)&&!done.has(st.id))||needsOlder();}
 function studyStats(){
  const relevant=[...done.entries()].filter(([,v])=>isRelevant(v)),included=relevant.filter(([id])=>!excludedStudies.has(id)),excluded=relevant.length-included.length;
  const unknown=[...done.values()].filter(v=>!isRelevant(v)&&v.missing>0).length;
- return {found:candidates.length,loaded:done.size,relevant:relevant.length,included:included.length,excluded,irrelevant:done.size-relevant.length-unknown,unknown,failed:failures.size,pending:candidates.length-done.size-failures.size,missingLocations:[...done.values()].reduce((n,v)=>n+v.missing,0)};
+ return {found:planned.size,totalFound:candidates.length,olderSkipped:candidates.length-planned.size,olderExtra:candidates.filter(st=>planned.has(st.id)&&!recent(st)).length,loaded:done.size,relevant:relevant.length,included:included.length,excluded,irrelevant:done.size-relevant.length-unknown,unknown,failed:failures.size,pending:planned.size-done.size-failures.size,missingLocations:[...done.values()].reduce((n,v)=>n+v.missing,0)};
 }
 function rebuildIncluded(){
  const active=activeResults();records=active.flatMap(r=>r.rows);insidePoints=active.reduce((n,r)=>n+r.inside,0);missingAnalyses=active.reduce((n,r)=>n+r.noAnalyses,0);outsidePoints=active.reduce((n,r)=>n+r.outside,0);missingCoordinates=[...done.values()].reduce((n,r)=>n+r.missing,0);unknownLocationStudies=[...done.values()].filter(r=>r.missing>0).length;
 }
-function statusLabel(st){const r=done.get(st.id);if(isRelevant(r))return (excludedStudies.has(st.id)?"Uitgesloten door gebruiker":"Meegenomen")+" · "+r.inside+" peilbuis/peilbuizen · "+r.rows.length+" meetwaarden"+(r.missing?" · "+r.missing+" onbekende locaties":"");if(r)return r.missing?"Locatie onbekend – niet beoordeelbaar":"Geen peilbuis binnen gebied";if(failures.has(st.id))return "Niet opgehaald: "+failures.get(st.id);return busy?"Nog in wachtrij":"Nog niet opgehaald";}
+function statusLabel(st){const r=done.get(st.id);if(isRelevant(r))return (excludedStudies.has(st.id)?"Uitgesloten door gebruiker":"Meegenomen")+" · "+r.inside+" peilbuis/peilbuizen · "+r.rows.length+" meetwaarden"+(r.missing?" · "+r.missing+" onbekende locaties":"");if(r)return r.missing?"Locatie onbekend – niet beoordeelbaar":"Geen peilbuis binnen gebied";if(!planned.has(st.id))return "Buiten periode – niet opgevraagd";if(failures.has(st.id))return "Niet opgehaald: "+failures.get(st.id);return busy?"Nog in wachtrij":"Nog niet opgehaald";}
 function selectionChanged(){rebuildIncluded();page=0;renderStudies();$("analysisStatus").textContent=statusText();callbacks.changed();}
 function renderStudies(){
  const box=$("analysisStudies"),old=box.querySelector?.(".study-list"),scroll=old?.scrollTop||0,wasOpen=box.querySelector?.("details.study-other")?.open||false;box.replaceChildren();const stop=$("analysisStop"),resume=$("analysisLoad");
  if(stop){stop.hidden=!busy;stop.disabled=!busy||!!work?.signal.aborted;}
- resume.hidden=busy||searchState!=="ready"||!candidates.some(st=>!done.has(st.id));resume.disabled=resume.hidden;resume.textContent="Hervat / probeer ontbrekende onderzoeken opnieuw";
+ resume.hidden=busy||searchState!=="ready"||!needsLoad();resume.disabled=resume.hidden;resume.textContent="Hervat / probeer ontbrekende onderzoeken opnieuw";
  if(!candidates.length)return;
  const stats=studyStats();
  box.append(el("p","caption",stats.relevant+" relevante onderzoeken · "+stats.included+" meegenomen · "+stats.excluded+" uitgesloten. Vink een onderzoek uit om het niet mee te nemen in de toetsing, kaart en rapportage."));
- const relevant=candidates.filter(st=>isRelevant(done.get(st.id))),other=candidates.filter(st=>!isRelevant(done.get(st.id)));
+ const relevant=candidates.filter(st=>isRelevant(done.get(st.id))),other=candidates.filter(st=>planned.has(st.id)&&!isRelevant(done.get(st.id)));
+ if(stats.olderSkipped)box.append(el("p","caption",stats.olderSkipped+" oudere of onbekend gedateerde kandidaatonderzoeken niet opgevraagd."));if(stats.olderExtra)box.append(el("p","caption","Automatisch "+stats.olderExtra+" oudere of onbekend gedateerde kandidaatonderzoeken toegevoegd."));
  if(relevant.length){
   const actions=el("div","area-actions"),on=el("button","secondary","Alles meenemen"),off=el("button","secondary","Alles uitsluiten");on.type=off.type="button";on.disabled=!stats.excluded;off.disabled=!stats.included;on.onclick=()=>{for(const st of relevant)excludedStudies.delete(st.id);selectionChanged();};off.onclick=()=>{for(const st of relevant)excludedStudies.add(st.id);selectionChanged();};actions.append(on,off);box.append(actions);
   const list=el("div","study-list");for(const st of relevant){const label=el("label","study-row"),cb=el("input");cb.type="checkbox";cb.checked=!excludedStudies.has(st.id);cb.setAttribute("aria-label","Onderzoek meenemen: "+(st.name||st.id));const t=el("span","",st.name||st.id);t.append(el("small","",st.id+" · "+str(st.date)+" · "+statusLabel(st)+(st.review==="ja"?" · in onderzoek":"")));label.append(cb,t);list.append(label);cb.onchange=()=>{cb.checked?excludedStudies.delete(st.id):excludedStudies.add(st.id);selectionChanged();};}box.append(list);list.scrollTop=scroll;
@@ -185,27 +191,28 @@ function renderStudies(){
  if(other.length){const detail=el("details","study-other"),summary=el("summary","",other.length+" overige kandidaatonderzoeken (geen bevestigde peilbuis binnen gebied / nog in verwerking)");detail.append(summary);const list=el("div","study-list other-study-list");for(const st of other){const row=el("div","study-row"),t=el("span","",st.name||st.id);t.append(el("small","",st.id+" · "+str(st.date)+" · "+statusLabel(st)));row.append(t);list.append(row);}detail.append(list);detail.open=wasOpen;box.append(detail);}
 }
 function statusText(){if(searchState==="not-started")return "Nog geen SAD-onderzoek uitgevoerd.";if(searchState==="searching")return "Beschikbare SAD-onderzoeken zoeken…";if(searchState==="error")return "SAD-onderzoeken konden niet worden opgehaald.";if(!candidates.length)return "Geen SAD-onderzoeken gevonden in de zoekrechthoek. Dit bewijst niet dat grondwater schoon is.";
- const st=studyStats();return (busy?"Automatisch laden: ":"")+st.loaded+" van "+st.found+" kandidaatonderzoeken geladen · "+st.included+" relevante onderzoeken meegenomen · "+records.length+" meetwaarden"+(st.excluded?" · "+st.excluded+" uitgesloten":"")+(st.failed?" · "+st.failed+" niet opgehaald":"")+(st.pending?" · "+st.pending+" nog te laden":"")+(st.unknown?" · "+st.unknown+" locatie onbekend":"")+(searchLimit?" · bronlimiet bereikt":"")+".";
+ const st=studyStats();return (busy?"Automatisch laden: ":"")+st.loaded+" van "+st.found+" geselecteerde kandidaatonderzoeken geladen · "+st.included+" relevante onderzoeken meegenomen · "+records.length+" meetwaarden"+(st.excluded?" · "+st.excluded+" uitgesloten":"")+(st.failed?" · "+st.failed+" niet opgehaald":"")+(st.pending?" · "+st.pending+" nog te laden":"")+(st.unknown?" · "+st.unknown+" locatie onbekend":"")+(searchLimit?" · bronlimiet bereikt":"")+".";
 }
 async function searchStudies(){
  if(mode||busy)return;
+ callbacks.checkSewer?.();
  if(!area){$("analysisStatus").textContent="Locatie en lozingsregels beoordeeld. Kies een onderzoeksgebied voor historische SAD-meetwaarden.";callbacks.changed();return;}
  // Behoud bewuste uitsluitingen en opgehaalde onderzoeken bij herhaalde toetsing.
- if(searchState==="ready"){if(candidates.some(st=>!done.has(st.id)))await loadStudies();else{rebuildIncluded();$("analysisStatus").textContent=statusText();callbacks.changed();}return;}
+ if(searchState==="ready"){if(needsLoad())await loadStudies();else{rebuildIncluded();$("analysisStatus").textContent=statusText();callbacks.changed();}return;}
  resetData();const version=scopeVersion,controller=work=new AbortController();busy=true;searchState="searching";$("analysisSearch").disabled=true;$("analysisStatus").textContent=statusText();renderStudies();callbacks.changed();
  try{
   const b=bounds(area.geometry),d=.000015;
   const body={area:{boundingBox:{lowerCorner:{lat:b[1]-d,lon:b[0]-d},upperCorner:{lat:b[3]+d,lon:b[2]+d}}}};
   const response=await request(SAD+"characteristics/searches",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:controller.signal});
   if(version!==scopeVersion)return;if(controller.signal.aborted){searchState="not-started";return;}
-  const result=parseCharacteristics(response);candidates=result.items;searchLimit=result.limited;searchState="ready";
+  const result=parseCharacteristics(response);candidates=result.items;planned=new Set(candidates.filter(recent).map(st=>st.id));searchLimit=result.limited;searchState="ready";
  }catch(err){if(version===scopeVersion){searchState=controller.signal.aborted?"not-started":"error";console.warn(err);}}
  finally{if(version===scopeVersion){busy=false;work=null;$("analysisSearch").disabled=!!mode;$("analysisStatus").textContent=statusText();renderStudies();callbacks.changed();}}
  if(version===scopeVersion&&searchState==="ready"&&candidates.length&&!controller.signal.aborted)await loadStudies();
 }
 async function loadStudies(){
  if(!area||busy||searchState!=="ready")return;
- const queue=candidates.filter(st=>!done.has(st.id));if(!queue.length)return;
+ let queue=candidates.filter(st=>planned.has(st.id)&&!done.has(st.id));if(!queue.length&&!needsOlder())return;
  const version=scopeVersion,geometry=area.geometry,controller=work=new AbortController();busy=true;$("analysisSearch").disabled=true;$("analysisStatus").textContent=statusText();renderStudies();callbacks.changed();
  let cursor=0,lastPaint=0;
  function progress(force=false){if(version!==scopeVersion)return;$("analysisStatus").textContent=statusText();if(force||Date.now()-lastPaint>300){lastPaint=Date.now();rebuildIncluded();$("analysisStatus").textContent=statusText();renderStudies();callbacks.changed();}}
@@ -220,6 +227,7 @@ async function loadStudies(){
    }
   }
   await Promise.all(Array.from({length:Math.min(LOAD_CONCURRENCY,queue.length)},worker));
+  while(version===scopeVersion&&!controller.signal.aborted&&needsOlder()){const next=olderCandidates().slice(0,Math.min(LOAD_CONCURRENCY,3-qualifying()));for(const st of next)planned.add(st.id);queue=next;cursor=0;progress(true);await Promise.all(Array.from({length:queue.length},worker));}
  }catch(err){if(version===scopeVersion&&!controller.signal.aborted){for(const st of queue)if(!done.has(st.id))failures.set(st.id,"SAD-stoffenlijst niet beschikbaar");console.warn(err);}}
  finally{if(version===scopeVersion){busy=false;work=null;$("analysisSearch").disabled=!!mode;progress(true);}}
 }
@@ -268,8 +276,8 @@ function assessment(context){
  if(searchState==="searching"||busy&&!done.size)return box("Historische grondwaterkwaliteit – ophalen","De openbare BRO-gegevens worden geraadpleegd.");
  if(searchState==="error")return box("Historische grondwaterkwaliteit – onbekend","Het zoekverzoek is mislukt; controleer de bron en beschikbare bodemonderzoeken.");
  if(!candidates.length)return box("Geen SAD-onderzoek in zoekgebied","Geen geregistreerde SAD-onderzoeken gevonden. Geen bewijs voor schone grondwaterkwaliteit. Controleer BIS, verdachte activiteiten en representatieve metingen.");
- const st=studyStats(),partial=done.size<candidates.length||searchLimit||failures.size>0||missingCoordinates>0;
- let body=st.loaded+" van "+st.found+" kandidaatonderzoeken geraadpleegd; "+st.included+" relevante onderzoeken meegenomen, "+st.excluded+" door gebruiker uitgesloten; "+insidePoints+" peilbuisregistraties binnen gebied, "+records.length+" historische grondwatermeetwaarden.";
+ const st=studyStats(),partial=done.size<planned.size||searchLimit||failures.size>0||missingCoordinates>0;
+ let body=st.loaded+" van "+st.found+" geselecteerde kandidaatonderzoeken geraadpleegd; "+st.included+" relevante onderzoeken meegenomen, "+st.excluded+" door gebruiker uitgesloten; "+insidePoints+" peilbuisregistraties binnen gebied, "+records.length+" historische grondwatermeetwaarden.";
  if(st.excluded)body+=" De uitgesloten onderzoeken zijn niet getoetst; zie het overzicht voor de selectie.";
  if(partial)body+=" De raadpleging is onvolledig ("+(missingCoordinates?missingCoordinates+" meetpunten zonder bruikbare locatie; ":"")+(failures.size?failures.size+" mislukte onderzoeken; ":"")+ "niet alle brongegevens beoordeeld).";
  if(!records.length)return box("Historische grondwaterkwaliteit – onvoldoende meetinformatie",body+" Geen bruikbare meetwaarden aangetroffen in de geraadpleegde onderzoeken. Dit betekent niet dat het grondwater schoon is.");
@@ -297,6 +305,9 @@ function init(m,opts){
  areaLayer=L.layerGroup().addTo(map);preview=L.layerGroup().addTo(map);measureLayer=L.layerGroup().addTo(map);
  parcelLayer=L.tileLayer.wms(PARCEL_WMS,{layers:"KadastraleGrens,Label",styles:"",format:"image/png",transparent:true,version:"1.1.1",minZoom:17,maxZoom:21,pane:"overlayPane",attribution:"© Kadaster / PDOK"});
  $("areaDraw").onclick=()=>startMode("draw");$("areaParcel").onclick=()=>startMode("parcel");$("areaFinish").onclick=finishDraw;$("areaUndo").onclick=()=>{vertices.pop();paintPreview();};$("areaCancel").onclick=()=>{endMode();$("areaStatus").textContent="Selectie geannuleerd.";};$("areaClear").onclick=clearArea;$("outletMode").onclick=()=>startMode("outlet");
+ const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Amsterdam",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()),datePart=t=>parts.find(p=>p.type===t)?.value;
+ defaultCutoff=String(Number(datePart("year"))-10)+"-"+datePart("month")+"-"+datePart("day");if(defaultCutoff.endsWith("-02-29"))defaultCutoff=defaultCutoff.slice(0,-2)+"28";
+ periodStart=defaultCutoff;const from=$("studyFrom"),fallback=$("studyFallback");if(from){from.value=periodStart;from.onchange=()=>{periodStart=from.value;resetData();$("analysisSearch").disabled=!!mode;$("analysisStatus").textContent="Periode gewijzigd. Voer de lozingscheck opnieuw uit.";};}if(fallback){fallback.checked=true;fallback.onchange=()=>{fallbackEnabled=fallback.checked;resetData();$("analysisSearch").disabled=!!mode;$("analysisStatus").textContent="Onderzoeksselectie gewijzigd. Voer de lozingscheck opnieuw uit.";};}
  $("analysisSearch").onclick=searchStudies;$("analysisLoad").onclick=loadStudies;$("analysisStop").onclick=stopStudies;$("analysisFilter").oninput=()=>{filterText=$("analysisFilter").value;page=0;renderResults();};$("analysisDownload").onclick=download;
  document.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&mode){endMode();$("areaStatus").textContent="Selectie geannuleerd.";}});
  endMode();$("areaClear").disabled=true;$("analysisStatus").textContent=statusText();
@@ -312,7 +323,8 @@ function renderWellMarkers(){
   marker.bindPopup("<strong>"+esc(w.code+" · "+(w.well||"SAD-peilbuis"))+"</strong><br>"+esc(w.broId||"")+"<br>"+esc(window.WellReport.LABELS[w.state])+"<br>"+w.count+" meetwaarden"+(w.substances.length?"<br><strong>Hoger:</strong> "+esc(w.substances.join(", ")):"")+(w.uncertainSubstances.length?"<br><strong>Onzeker:</strong> "+esc(w.uncertainSubstances.join(", ")):"")+(w.limitHighSubstances.length?"<br><strong>Niet aangetoond; rapportagegrens boven toetswaarde:</strong> "+esc(w.limitHighSubstances.join(", ")):"")+"<br><small>Historische grondwateranalyses, geen lozingsmonster.</small>");marker.addTo(measureLayer);
  }
 }
-window.getAreaReport=()=>{rebuildIncluded();const ctx=callbacks?.context(),stats=studyStats();return {points:activeResults().flatMap(x=>x.locations||[]),label:area?.label||"Geen gebied geselecteerd",size:area?areaM2(area.geometry):null,geometry:area?.geometry||null,rows:records.map(r=>({...r,officialComparison:ctx?comparison(r,ctx):null})),status:statusText(),busy,searchState,complete:searchState==="ready"&&!busy&&done.size===candidates.length&&!searchLimit&&!failures.size&&!missingCoordinates,studyStats:stats,studies:candidates.map(c=>({id:c.id,name:c.name,date:c.date,state:statusLabel(c),relevant:isRelevant(done.get(c.id)),excluded:excludedStudies.has(c.id),unresolved:!done.has(c.id)||!!done.get(c.id)?.missing})),missingCoordinates,insidePoints,searchLimit};};
+window.getAreaReport=()=>{rebuildIncluded();const ctx=callbacks?.context(),stats=studyStats();return {points:activeResults().flatMap(x=>x.locations||[]),label:area?.label||"Geen gebied geselecteerd",size:area?areaM2(area.geometry):null,geometry:area?.geometry||null,rows:records.map(r=>({...r,officialComparison:ctx?comparison(r,ctx):null})),status:statusText(),busy,searchState,complete:searchState==="ready"&&!busy&&done.size===planned.size&&!needsOlder()&&!searchLimit&&!failures.size&&!missingCoordinates,periodStart,studyStats:stats,studies:candidates.filter(c=>planned.has(c.id)).map(c=>({id:c.id,name:c.name,date:c.date,state:statusLabel(c),relevant:isRelevant(done.get(c.id)),excluded:excludedStudies.has(c.id),unresolved:!done.has(c.id)||!!done.get(c.id)?.missing})),missingCoordinates,insidePoints,searchLimit};};
+window.getSewerAreaReference=()=>{if(!area)return null;const b=bounds(area.geometry);return {lat:(b[1]+b[3])/2,lng:(b[0]+b[2])/2};};
 window.areaSelectionActive=()=>!!mode;
 window.initAreaCheck=init;
 window.cancelAreaSelection=()=>{if(mode)endMode();};

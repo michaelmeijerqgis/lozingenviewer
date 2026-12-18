@@ -261,3 +261,30 @@ Bron: https://www.pdok.nl/ogc-webservices/-/article/bro-milieuhygi%C3%ABnisch-bo
   en waterschapsleidingen in de opgevraagde uitsnede. Een ontbrekend
   gemeentelijk stelsel in de bron is geen bewijs dat geen riool aanwezig is.
   Bij ontbrekende dekking moeten de gegevens bij de gemeente worden opgevraagd.
+
+## Versie 0.9 – GWSW Geo, onderzoeksperiode en overzichtelijke rapportage
+
+- De oppervlaktewaterlagen staan standaard uit, maar hun geometrieën worden
+  geladen en blijven beschikbaar voor de lozingscheck.
+- SAD-kandidaten worden geselecteerd op rapportdatum (standaard de laatste
+  tien jaar, Amsterdamse kalenderdatum). De begindatum is aanpasbaar of te
+  wissen. Als minder dan drie relevante onderzoeken met laboratoriummetingen
+  gevonden zijn, worden oudere, vervolgens onbekend gedateerde kandidaten
+  aanvullend bekeken, in aflopende rapportdatum. Deze automatische uitbreiding
+  kan worden uitgezet. Selectie en aantallen worden in het rapport vermeld.
+  Het aantal onderzoeken is geen garantie voor representativiteit.
+- De PDF toont een tabelvormige samenvatting en drie afzonderlijke
+  overschrijdingstabellen: streefwaarden, routegebonden emissiereferenties en
+  HHNK-advies (Excel, relevant voor schoonwaterriool en oppervlaktewater).
+  Rapportagegrenzen boven een referentie zijn geen aangetoonde overschrijding;
+  signalen blijven in de bijlage en op de kaart zichtbaar.
+- De incidentele rioolzoeker bepaalt de dichtstbijzijnde geregistreerde HWA-,
+  DWA- en gemengde leiding binnen de ingestelde afstand van het lozingspunt
+  of het midden van het onderzoeksgebied. Bronnen: PDOK en GWSW Geo van
+  Stichting RIONED, gemeentegebieden via PDOK. De GWSW-server heeft momenteel
+  CORS-beperkingen voor GitHub Pages; de viewer biedt daarom ook een download
+  van een begrensde GeoJSON-uitsnede en lokale import aan. Gegevens worden
+  uitsluitend in het browsergeheugen verwerkt; geen gemeentelijke bestanden
+  in deze repository. De zoekresultaten zijn indicatief en bepalen niet de
+  lozingsroute of het feitelijke lozingspunt. Verbeterd hemelwaterstelsel en
+  expliciet hemelwaterriool in een generiek Rioolstelsel worden herkend.

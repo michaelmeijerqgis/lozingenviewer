@@ -8,8 +8,8 @@ const key=r=>[r.source||"SAD",r.broId||"",r.wellId||r.well||"",r.wellId?"":coord
 function measure(r){return (r.limit==="LT"?"< ":r.limit==="GT"?"> ":r.limit&&r.limit!=="EQ"?r.limit+" ":"")+(r.value!==""&&r.value!=null?String(r.value).replace(".",","):"Onbekend")+(r.unit?" "+r.unit:"");}
 function checks(r,ctx){
  const ref=window.ReferenceCheck,tests=ref?.evaluate(r,ctx).tests||[];
- const out=tests.filter(t=>t.relevant).map(t=>({state:t.state,reference:t.label,value:ref.display(t.value)+" "+t.unit,reason:t.reason||""}));
- const o=r.officialComparison;if(o)out.push({state:o.state==="not-above"?"below":o.state,reference:"HHNK tabel 3.1/3.2"+(o.indicative?" (saneringsreferentie)":""),value:o.reference,reason:o.state==="limit_high"?"Rapportagegrens boven toetswaarde; geen aangetoonde overschrijding":o.state==="uncertain"?"Ondergrens concentratie":""});
+ const out=tests.filter(t=>t.relevant).map(t=>({key:t.key,state:t.state,reference:t.label,value:ref.display(t.value)+" "+t.unit,reason:t.reason||""}));
+ const o=r.officialComparison;if(o)out.push({key:"official",state:o.state==="not-above"?"below":o.state,reference:"HHNK tabel 3.1/3.2"+(o.indicative?" (saneringsreferentie)":""),value:o.reference,reason:o.state==="limit_high"?"Rapportagegrens boven toetswaarde; geen aangetoonde overschrijding":o.state==="uncertain"?"Ondergrens concentratie":""});
  return out;
 }
 function build(points,rows,ctx){
@@ -22,6 +22,6 @@ function build(points,rows,ctx){
  let n=0,g=0;for(const w of wells){w.code=w.source==="GMW"?"G"+String(++g).padStart(2,"0"):"P"+String(++n).padStart(2,"0");w.state=w.above.length?"above":w.uncertain.length?"uncertain":w.limit_high.length?"limit_high":w.comparable?"below":"none";w.substances=[...new Set(w.above.map(a=>a.r.substance))];w.uncertainSubstances=[...new Set(w.uncertain.map(a=>a.r.substance))];w.limitHighSubstances=[...new Set(w.limit_high.map(a=>a.r.substance))];}
  return wells;
 }
-function table(wells,state){return wells.flatMap(w=>(w[state]||[]).map(a=>({well:w.code+" · "+(w.well||w.broId||"Onbekend"),broId:w.broId||"",substance:a.r.substance,value:measure(a.r),reference:a.t.reference,threshold:a.t.value,date:a.r.date||"Onbekend",sample:a.r.sample||"",filter:(a.r.upper||a.r.lower)?(a.r.upper||"?")+"–"+(a.r.lower||"?")+" "+(a.r.filterUnit||"m")+" "+(a.r.reference||""):"",reason:a.t.reason||""})));}
+function table(wells,state){return wells.flatMap(w=>(w[state]||[]).map(a=>({well:w.code+" · "+(w.well||w.broId||"Onbekend"),broId:w.broId||"",substance:a.r.substance,value:measure(a.r),reference:a.t.reference,key:a.t.key,threshold:a.t.value,date:a.r.date||"Onbekend",sample:a.r.sample||"",filter:(a.r.upper||a.r.lower)?(a.r.upper||"?")+"–"+(a.r.lower||"?")+" "+(a.r.filterUnit||"m")+" "+(a.r.reference||""):"",reason:a.t.reason||""})));}
 window.WellReport={build,table,checks,measure,COLORS,LABELS,key};
 })();

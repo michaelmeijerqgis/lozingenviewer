@@ -32,7 +32,7 @@ function relevant(k,ctx){
  if(k==="algemeen")return true;
  if(k==="ondiep"||k==="diep")return !ctx?.depth||ctx.depth==="both"||ctx.depth===k;
  if(ctx?.route==="unknown"||!ctx?.route)return true;
- return k==="bodem"?ctx.route==="bod":k==="riool"?["hem","vuil"].includes(ctx.route):k==="hhnk"?ctx.route==="opp":false;
+ return k==="bodem"?ctx.route==="bod":k==="riool"?["hem","vuil"].includes(ctx.route):k==="hhnk"?["opp","hem"].includes(ctx.route):false;
 }
 function evaluate(row,ctx){
  const mapping=definitions?.mapping[String(row.parameter)];const definition=mapping&&byKey.get(mapping.key);

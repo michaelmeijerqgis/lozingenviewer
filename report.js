@@ -61,20 +61,28 @@ function createPdf(data){
  for(const [k,v] of data.locations||[])kv(k,v);
  kv("Onderzoeksgebied",area.label);if(area.size!=null)kv("Oppervlakte",Math.round(area.size).toLocaleString("nl-NL")+" m² (indicatief)");
  heading("Samenvatting grondwaterkwaliteit");
- para(area.status||"Geen brongegevens opgehaald.");
- if(!area.complete)para("De bronraadpleging is niet volledig of niet uitgevoerd. Dit is geen bewijs voor schone grondwaterkwaliteit.",{color:C.orange,bold:true});
- if(area.studyStats?.excluded)para(area.studyStats.excluded+" relevant(e) onderzoek(en) door gebruiker uitgesloten; deze gegevens zijn niet meegenomen in de toetsing, kaart of meetwaardentabel. Zie onderzoeksselectie.",{color:C.amber,bold:true});
- if(ref?.data&&rows.length){const a=ref.summarize(rows,ctx);banner("Meetwaarden (Excel, hoogste signaal per meting): "+a.above+" hoger dan referentie  |  "+a.uncertain+" anderszins onzeker  |  "+a.limit_high+" niet aangetoond, rapportagegrens boven toetswaarde  |  "+a.below+" niet hoger / voldoende lage rapportagegrens  |  "+a.not_comparable+" niet vergelijkbaar");if(a.anomalous.length)para("Aandachtspunten: "+a.anomalous.join(", "));}
- else para("Er zijn geen toetsbare historische analyseresultaten beschikbaar of de toetswaardentabel is niet geladen.",{color:C.muted});
- para("De aangeleverde Excel-waarden worden als afzonderlijke beoordelingsreferenties gebruikt. Streefwaarden zijn geen emissiegrenswaarden. Historische meetwaarden zijn geen analyse van het werkelijk te lozen water.");
+ const categories=[
+  {label:"Streefwaarde",title:"Overschrijding van streefwaarde",keys:["ondiep","diep","algemeen"],note:"Gekozen algemene, ondiepe en/of diepe streefwaarden."},
+  {label:"Emissiegrenswaarde",title:"Overschrijding van emissiegrenswaarde",keys:["bodem","riool","official"],note:"Routegebonden waarden uit de toetswaardentabel en, bij oppervlaktewater, de toepasselijke HHNK-tabel. Controleer juridische toepasselijkheid."},
+  {label:"HHNK-advies",title:"Overschrijding van HHNK-advies",keys:["hhnk"],note:ctx.route==="hem"?"HHNK-advieswaarden voor schoonwaterriool (Excel).":ctx.route==="opp"?"HHNK-advieswaarden ter vergelijking bij oppervlaktewater.":ctx.route==="unknown"?"Indicatief; lozingsroute nog niet vastgesteld.":"Niet geselecteerd voor deze lozingsroute."}
+ ];
+ const groupRows=cats=>over.filter(v=>cats.keys.includes(v.key));
+ const assessed=rows.flatMap(r=>wr?.checks(r,ctx)||[]);
+ table(["Onderdeel","Aantal","Toelichting"],[188,72,249.28],[
+  ["Historische meetwaarden",String(rows.length),"Uit meegenomen onderzoeken"],
+  ["Peilbuizen met meetgegevens",String(wells.filter(w=>w.count>0).length),"SAD"],
+  ...categories.map(g=>{const v=groupRows(g),tests=assessed.filter(t=>g.keys.includes(t.key)),comparable=tests.filter(t=>["above","below","censored","uncertain","limit_high"].includes(t.state)).length;return [g.label,comparable?String(v.length):"–",comparable?new Set(v.map(x=>x.well)).size+" peilbuizen met overschrijding · "+new Set(v.map(x=>x.substance)).size+" stoffen":"Geen vergelijkbare waarden voor deze selectie"];})
+ ],{size:9});
+ if(area.studyStats?.excluded)para(area.studyStats.excluded+" relevant(e) onderzoek(en) door gebruiker uitgesloten; zie onderzoeksselectie.",{size:9,color:C.muted});
+ para("Aantallen betreffen vergelijkingen, niet unieke metingen. Historische grondwateranalyses zijn geen toetsingsmonsters van het te lozen water. Streefwaarden en advieswaarden zijn geen emissiegrenswaarden.",{size:9,color:C.muted});
  if(wr){
-  heading("Overschrijdingen van beoordelingsreferenties");
-  para(over.length?over.length+" hogere vergelijkingen bij "+wells.filter(w=>w.state==="above").length+" peilbuizen. Een meting kan meerdere referenties overschrijden.":"Geen hogere waarde aangetoond in de vergelijkbare, opgehaalde metingen.",{bold:true,color:over.length?C.orange:C.muted});
   const widths=[91,81,66,74,108,89.28],headers=["Peilbuis / code","Stof","Meetwaarde","Toetswaarde","Referentie","Datum / monster"];
   const cells=v=>[v.well,v.substance,v.value,v.threshold,v.reference+(v.reason?" ("+v.reason+")":""),[v.date,v.sample,v.filter].filter(Boolean).join(" / ")];
-  table(headers,widths,over.map(cells),{color:C.orange});
-  if(limitHigh.length){heading("Niet aangetoond – rapportagegrens boven toetswaarde");para("De werkelijke concentratie is lager dan de gerapporteerde grens, maar die grens ligt boven de toetswaarde. Dit zijn geen aangetoonde overschrijdingen en geen bewijs dat aan de toetswaarde wordt voldaan.",{size:9,color:C.muted});table(headers,widths,limitHigh.map(v=>cells({...v,reason:""})),{color:colors.limit_high});}
-  if(uncertain.length){heading("Overige onzekere vergelijkingen");para("Bijvoorbeeld een ondergrens of een berekende somparameter; geen bewezen overschrijding.",{size:9,color:C.muted});table(headers,widths,uncertain.map(cells),{color:C.amber});}
+  for(const g of categories){
+   need(145);heading(g.title);para(g.note,{size:9,color:C.muted});
+   const group=groupRows(g),has=assessed.some(t=>g.keys.includes(t.key)&&["above","below","censored","uncertain","limit_high"].includes(t.state));
+   table(headers,widths,group.length?group.map(cells):[[has?"Geen aangetoonde overschrijding":"Niet beoordeelbaar / niet van toepassing","–","–","–","–","–"]],{color:group.length?C.orange:C.teal});
+  }
  }
  if(area.geometry||data.coord||wells.length){
   newPage();heading("Kaart grondwaterkwaliteit");
@@ -84,6 +92,10 @@ function createPdf(data){
   drawLegend();if(data.gmwStatus)para(data.gmwStatus,{size:9,color:C.muted});para("SAD: uitsluitend peilbuizen uit daadwerkelijk geraadpleegde onderzoeken. GMW: monitoringputten binnen het gebied, geen automatische GAR-kwaliteitstoets. Geen hogere waarde betekent niet dat grondwater schoon is.",{size:9,color:C.muted});
   if(wells.length){heading("Peilbuizenoverzicht");table(["Code","Peilbuis / BRO-ID","Signaal","Stoffen / signalen","WGS84 (lon, lat)"],[42,130,100,148,89.28],wells.map(w=>[w.code,[w.well,w.broId].filter((v,i,a)=>v&&a.indexOf(v)===i).join(" / "),wr.LABELS[w.state],(w.substances.length?"Hoger: "+w.substances.join(", "):"")+(w.uncertainSubstances.length?(w.substances.length?" | ":"")+"Onzeker: "+w.uncertainSubstances.join(", "):"")+(w.limitHighSubstances?.length?((w.substances.length||w.uncertainSubstances.length)?" | ":"")+"Niet aangetoond, RG te hoog: "+w.limitHighSubstances.join(", "):"")||"–",w.xy?w.xy.map(n=>n.toFixed(6)).join(", "):"Onbekend"]),{size:8.5});}
  }
+ if(data.sewerNearby){
+  const n=data.sewerNearby;heading("Dichtstbijzijnde riolering");kv("Zoeklocatie",n.origin);kv("Zoekafstand",n.radius+" m");para(n.status||"");if(n.rows?.length)table(["Stelsel","Leiding","Afstand","Bron / dataset"],[118,145,65,181.28],n.rows.map(x=>[x.type,x.name,x.distance+" m",x.source]));else para("Geen herkenbare leiding gevonden in de geraadpleegde bronnen.");
+  para("Afstand hemelsbreed tot de geregistreerde leiding. Dit bevestigt geen aansluiting, afvoerrichting of uitmonding.",{size:9,color:C.muted});
+ }
  if(data.trace){
   heading("Riooltracé schoonwater (HWA)");kv("Geselecteerde leiding",data.trace.start);kv("Zoekafstand",data.trace.radius+" m");para(data.trace.status||"Geen uitslag.");if(data.trace.reason)para(data.trace.reason,{size:9,color:C.muted});para("Geregistreerde aansluit-ID's tonen een topologische verbinding, geen bewezen afvoerrichting. Hoogteligging is indicatief. Controleer feitelijke uitmonding en gemeentelijke netwerkgegevens.",{color:C.teal,bold:true});
   if(data.traceMap){mapBlock(data.traceMap);para("Donkere lijn: geselecteerde HWA-leiding; turquoise lijn: geregistreerd verbonden traject; oranje ruit: kandidaat-uitlaat.",{size:9,color:C.muted});}
@@ -91,11 +103,15 @@ function createPdf(data){
   else if(data.trace.nearby?.length){para("Nabije objecten, zonder aangetoonde netwerkverbinding:",{bold:true,color:C.amber});table(["Lozingsobject","Afstand","Water / omgeving"],[150,75,284.28],data.trace.nearby.map(c=>[c.name,Math.round(c.straight)+" m",c.water]));}
  }
  heading("Resultaten en aandachtspunten");
- for(const r of data.result||[]){para(r.title,{bold:true,size:10,after:2});para(r.text);}
+ for(const r of (data.result||[]).filter(r=>!/^Historische (grondwaterkwaliteit|meetwaarden)/.test(r.title))){para(r.title,{bold:true,size:10,after:2});para(r.text);}
  if((data.ruleTable||[]).length){heading("Grenswaarden volgens gekozen HHNK-watercategorie");for(const [a,b] of data.ruleTable)kv(a,b);}
- if(area.studies?.length){heading("Onderzoeksselectie SAD");
+ if(area.studyStats||area.studies?.length){heading("Onderzoeksselectie SAD");
+  if(area.periodStart!==undefined)kv("Rapportdatum vanaf",area.periodStart||"Alle datums");
+  if(area.searchState&&area.searchState!=="ready")kv("Bronraadpleging",area.searchState==="not-started"?"Niet uitgevoerd":area.searchState==="searching"?"In uitvoering":"Niet beschikbaar");
+  if(area.studyStats?.olderSkipped)para(area.studyStats.olderSkipped+" kandidaatonderzoeken buiten gekozen periode niet opgevraagd.",{size:9,color:C.muted});
+  if(area.studyStats?.olderExtra)para(area.studyStats.olderExtra+" oudere/onbekend gedateerde kandidaatonderzoeken aanvullend geraadpleegd wegens beperkte recente informatie.",{size:9,color:C.muted});
   if(area.studyStats){const st=area.studyStats;para(st.found+" kandidaatonderzoeken | "+st.loaded+" geraadpleegd | "+st.included+" relevant en meegenomen | "+st.excluded+" uitgesloten | "+st.irrelevant+" zonder peilbuis binnen gebied | "+st.unknown+" locatie onbekend | "+st.failed+" mislukt | "+st.pending+" nog niet geraadpleegd.",{size:9});}
-  const relevant=area.studyStats?area.studies.filter(st=>st.relevant||st.unresolved):area.studies;
+  const relevant=area.studyStats?(area.studies||[]).filter(st=>st.relevant||st.unresolved):(area.studies||[]);
   if(relevant.length)table(["BRO-ID / rapportdatum","Onderzoek","Status"],[120,220,169.28],relevant.map(st=>[st.id+" / "+(st.date||"datum onbekend"),st.name||"",st.state]),{size:8.5});
   if(area.studyStats?.irrelevant)para("Onderzoeken zonder peilbuis binnen het gebied zijn automatisch buiten de toetsing gehouden.",{size:9,color:C.muted});
  }

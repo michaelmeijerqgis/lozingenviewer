@@ -10,8 +10,8 @@ const featureKey=f=>node(f,prop(f).uri)|| (dataset(f)&&f.id?dataset(f)+"|feature
 const coord=q=>Array.isArray(q)&&q.length>=2&&Number.isFinite(q[0])&&Number.isFinite(q[1]);
 const lines=f=>{const g=f?.geometry;if(g?.type==="LineString")return [g.coordinates.filter(coord)];if(g?.type==="MultiLineString")return g.coordinates.map(r=>r.filter(coord));return []};
 const points=f=>{const g=f?.geometry;if(g?.type==="Point"&&coord(g.coordinates))return [g.coordinates];if(g?.type==="MultiPoint")return g.coordinates.filter(coord);return []};
-const hwa=f=>{const p=prop(f),s=end(p.stelseltype),t=end(p.type);return !p.einddatum&&(s==="Hemelwaterstelsel"||(!s&&t==="Hemelwaterriool"))&&!["Mantelbuis","LozeLeiding","Kabel","Vuilwaterriool","GemengdRiool","GemengdRioolstelsel"].includes(t);};
-const outKind=f=>{const p=prop(f),t=end(p.type),s=end(p.stelseltype);if(p.einddatum||s&&s!=="Hemelwaterstelsel")return null;return ["Uitlaatconstructie","Uitlaat","Lozingspunt"].includes(t)?"uitlaat":t==="Overstortput"||t==="Overstort"?"overstort":null};
+const hwa=f=>{const p=prop(f),s=end(p.stelseltype),t=end(p.type);return !p.einddatum&&(["Hemelwaterstelsel","VerbeterdHemelwaterstelsel"].includes(s)||(["","Rioolstelsel"].includes(s)&&t==="Hemelwaterriool"))&&!["Mantelbuis","LozeLeiding","Kabel","Vuilwaterriool","GemengdRiool","GemengdRioolstelsel"].includes(t);};
+const outKind=f=>{const p=prop(f),t=end(p.type),s=end(p.stelseltype);if(p.einddatum||!["","Rioolstelsel","Hemelwaterstelsel","VerbeterdHemelwaterstelsel"].includes(s))return null;return ["Uitlaatconstructie","Uitlaat","UitlaatPunt","Uitlaatpunt","Lozingspunt"].includes(t)?"uitlaat":t==="Overstortput"||t==="Overstort"||t==="ExterneOverstortput"?"overstort":null};
 function distance(a,b){if(!coord(a)||!coord(b))return Infinity;let rad=Math.PI/180;return Math.hypot((a[0]-b[0])*111195*Math.cos((a[1]+b[1])/2*rad),(a[1]-b[1])*111195);}
 function length(f){let n=Number(prop(f).lengte_leiding);if(n>0&&Number.isFinite(n))return n;return Math.max(0.01,lines(f).reduce((s,l)=>s+l.slice(1).reduce((t,q,i)=>t+distance(l[i],q),0),0));}
 function link(f){const p=prop(f),a=node(f,p.uri_b),b=node(f,p.uri_e);return a&&b&&a!==b?{a,b,f,l:length(f),key:featureKey(f)}:null;}
@@ -22,7 +22,7 @@ function trace(start,all,objects,{limit=20,origin}={}){
  const adj=new Map(),edges=[],missing=[];const add=(n,e)=>{if(!adj.has(n))adj.set(n,[]);adj.get(n).push(e);};
  for(const f of uniq.values()){const e=link(f);if(!e){missing.push(f);continue;}edges.push(e);add(e.a,e);add(e.b,e);}
  const found=[],seen=new Set(),near=[];const anchor=origin||lines(start)[0]?.[0];
- for(const f of objects){const kind=outKind(f),key=featureKey(f),pts=points(f);if(!kind||!key||seen.has(key)||dataset(f)!==scope||!pts.length)continue;seen.add(key);const pt=pts.slice().sort((a,b)=>distance(a,anchor)-distance(b,anchor))[0];found.push({f,kind,key,pt:pt.slice(0,2),node:node(f,prop(f).uri),pointCount:pts.length,straight:distance(pt,anchor),typed:end(prop(f).stelseltype)==="Hemelwaterstelsel"});}
+ for(const f of objects){const kind=outKind(f),key=featureKey(f),pts=points(f);if(!kind||!key||seen.has(key)||dataset(f)!==scope||!pts.length)continue;seen.add(key);const pt=pts.slice().sort((a,b)=>distance(a,anchor)-distance(b,anchor))[0];found.push({f,kind,key,pt:pt.slice(0,2),node:node(f,prop(f).uri),pointCount:pts.length,straight:distance(pt,anchor),typed:["Hemelwaterstelsel","VerbeterdHemelwaterstelsel"].includes(end(prop(f).stelseltype))});}
  const base={missing:missing.length,edges:edges.length,connected:0,totalMatches:0,results:[],nearby:[],reason:"",start:prop(start),startLines:lines(start).map(l=>l.map(q=>q.slice(0,2)))};
  if(!valid||!startEdge||!scope){base.reason="De geselecteerde leiding mist bruikbare aansluit-ID's of een eenduidig HWA-stelsel.";base.nearby=found.sort((a,b)=>a.straight-b.straight).slice(0,3).map(x=>({...x,connected:false}));return base;}
  // Dijkstra met beide uiteinden als start. Gaat om bereikbare topologie,
@@ -54,8 +54,8 @@ function trace(start,all,objects,{limit=20,origin}={}){
  return base;
 }
 // Geometrische klikselectie op schermcoördinaten. Niet gebruikt om netwerkverbindingen af te leiden.
-function nearClick(features,click,project,tolerance=16){
- const found=new Map();for(const f of features){if(!hwa(f))continue;const key=featureKey(f)||String(f.id||prop(f).naam||JSON.stringify(f.geometry));let best=null;
+function nearClick(features,click,project,tolerance=16,predicate=hwa){
+ const found=new Map();for(const f of features){if(!predicate(f))continue;const key=featureKey(f)||String(f.id||prop(f).naam||JSON.stringify(f.geometry));let best=null;
   for(const l of lines(f))for(let i=1;i<l.length;i++){const a=l[i-1],b=l[i],p=project(a),q=project(b),dx=q[0]-p[0],dy=q[1]-p[1],t=Math.max(0,Math.min(1,((click[0]-p[0])*dx+(click[1]-p[1])*dy)/(dx*dx+dy*dy||1))),px=p[0]+t*dx,py=p[1]+t*dy,dist=Math.hypot(click[0]-px,click[1]-py);if(dist<=tolerance&&(!best||dist<best.distance))best={f,distance:dist,xy:[a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])]};}
   if(best&&(!found.has(key)||found.get(key).distance>best.distance))found.set(key,best);
  }
