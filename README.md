@@ -88,3 +88,26 @@ uitgebreide toetsing en rapportage worden toegevoegd.
 - Alle nieuwe lagen staan standaard uit, met bronlinks, legenda waar van
   toepassing en statusmeldingen. De gegevens zijn signalerend en worden niet
   gebruikt voor automatische lozingstoetsing. Alleen publieke gegevens.
+
+## BRO SAD – versie 0.3
+
+Aanvullende peilbuizen uit milieuhygiënisch bodemonderzoek (BRO SAD), naast de
+reguliere GMW-peilbuizen. De officiële PDOK SAD WMS-laag
+`sad_measurement_point` is op de server gefilterd via OGC Filter
+`type = peilbuis`. Grondboringen en andere meetpunttypen worden niet getoond.
+Het nationale GeoPackage hoeft niet te worden gedownload. De laag staat standaard
+uit en is te zien vanaf zoomniveau 14 (de bron heeft een maximale schaalnoemer
+van 50.000). Bij aanklikken wordt één WMS GetFeatureInfo-verzoek gedaan.
+De viewer filtert ook de bevraagde resultaten op type en afstand tot het
+aangeklikte punt en toont meerdere registraties als deze dicht bij elkaar liggen.
+De oorspronkelijke locatiecheck blijft actief wanneer geen peilbuis nabij
+het aangeklikte punt is gevonden; de peilbuisinspectie verandert de
+geselecteerde lozingslocatie niet.
+
+De kenmerken zijn meetpuntnaam, meetpuntdatum, type, einddiepte,
+meetpuntidentificatie en coördinaten. Einddiepte is geen filterdiepte.
+WMS bevat niet de grondwatermonsters of analysestoffen; deze staan in de
+volledige SAD-gegevens. Er is nog geen koppeling met individuele SAD-objecten
+en monsters; nabijgelegen onderzoeken mogen niet zomaar gekoppeld worden.
+Historische peilbuizen zijn niet noodzakelijk nog aanwezig.
+Bron: https://www.pdok.nl/ogc-webservices/-/article/bro-milieuhygi%C3%ABnisch-bodemonderzoek-sad-
