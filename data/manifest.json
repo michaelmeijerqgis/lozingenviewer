@@ -1,0 +1,42 @@
+[
+  {
+    "key": "aangewezen",
+    "name": "aangewezen oppervlaktewaterlichaam",
+    "polygons": 110,
+    "vertices": 48670,
+    "invalid_source": 0,
+    "expression": "/join/id/regdata/ws0651/2023/d28e503ad696465e8a0a8683d39949e1/nld@2025-12-02;09410631",
+    "publication": "https://zoek.officielebekendmakingen.nl/dc-2025-21438/1/html",
+    "gml": "https://repository.officiele-overheidspublicaties.nl/Datacollecties/2025/dc-2025-21438/1/gml/dc-2025-21438.gml"
+  },
+  {
+    "key": "niet_aangewezen",
+    "name": "niet-aangewezen oppervlaktewaterlichaam",
+    "polygons": 232,
+    "vertices": 71514,
+    "invalid_source": 0,
+    "expression": "/join/id/regdata/ws0651/2023/77c654012014480298854e3ecd58944c/nld@2025-12-02;09410631",
+    "publication": "https://zoek.officielebekendmakingen.nl/dc-2025-21420/1/html",
+    "gml": "https://repository.officiele-overheidspublicaties.nl/Datacollecties/2025/dc-2025-21420/1/gml/dc-2025-21420.gml"
+  },
+  {
+    "key": "kwetsbaar",
+    "name": "kwetsbaar gebied oppervlaktewater",
+    "polygons": 138,
+    "vertices": 28191,
+    "invalid_source": 0,
+    "expression": "/join/id/regdata/ws0651/2023/72502554bb964a96a84d09ce881f9440/nld@2025-12-02;09410631",
+    "publication": "https://zoek.officielebekendmakingen.nl/dc-2025-21418/1/html",
+    "gml": "https://repository.officiele-overheidspublicaties.nl/Datacollecties/2025/dc-2025-21418/1/gml/dc-2025-21418.gml"
+  },
+  {
+    "key": "beheergebied",
+    "name": "beheergebied",
+    "polygons": 35,
+    "vertices": 23345,
+    "invalid_source": 0,
+    "expression": "/join/id/regdata/ws0651/2023/47ed226884394e9db78b32f415a0dc80/nld@2025-12-02;09410631",
+    "publication": "https://zoek.officielebekendmakingen.nl/dc-2025-21404/1/html",
+    "gml": "https://repository.officiele-overheidspublicaties.nl/Datacollecties/2025/dc-2025-21404/1/gml/dc-2025-21404.gml"
+  }
+]

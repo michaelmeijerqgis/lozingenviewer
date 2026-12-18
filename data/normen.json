@@ -1,0 +1,158 @@
+{
+  "aangewezen": [
+    [
+      "Naftaleen",
+      "0,2 µg/l"
+    ],
+    [
+      "PAK's",
+      "1 µg/l"
+    ],
+    [
+      "BTEX",
+      "50 µg/l"
+    ],
+    [
+      "Vluchtige organohalogeenverbindingen uitgedrukt als chloor",
+      "20 µg/l"
+    ],
+    [
+      "Aromatische organohalogeenverbindingen",
+      "20 µg/l"
+    ],
+    [
+      "Minerale olie",
+      "500 µg/l"
+    ],
+    [
+      "Cadmium",
+      "4 µg/l"
+    ],
+    [
+      "Kwik",
+      "1 µg/l"
+    ],
+    [
+      "Koper",
+      "11 µg/l"
+    ],
+    [
+      "Nikkel",
+      "41 µg/l"
+    ],
+    [
+      "Lood",
+      "53 µg/l"
+    ],
+    [
+      "Zink",
+      "120 µg/l"
+    ],
+    [
+      "Chroom",
+      "24 µg/l"
+    ],
+    [
+      "Onopgeloste stoffen",
+      "50 mg/l"
+    ]
+  ],
+  "niet_aangewezen": [
+    [
+      "Naftaleen",
+      "0,2 µg/l"
+    ],
+    [
+      "PAK's",
+      "1 µg/l"
+    ],
+    [
+      "Minerale olie",
+      "50 µg/l"
+    ],
+    [
+      "Cadmium",
+      "0,4 µg/l"
+    ],
+    [
+      "Kwik",
+      "0,1 µg/l"
+    ],
+    [
+      "Koper",
+      "1,1 µg/l"
+    ],
+    [
+      "Nikkel",
+      "4,1 µg/l"
+    ],
+    [
+      "Lood",
+      "5,3 µg/l"
+    ],
+    [
+      "Zink",
+      "12 µg/l"
+    ],
+    [
+      "Chroom",
+      "2,4 µg/l"
+    ],
+    [
+      "Onopgeloste stoffen",
+      "20 mg/l"
+    ],
+    [
+      "Benzeen",
+      "2 µg/l"
+    ],
+    [
+      "Tolueen",
+      "7 µg/l"
+    ],
+    [
+      "Ethylbenzeen",
+      "4 µg/l"
+    ],
+    [
+      "Xyleen",
+      "4 µg/l"
+    ],
+    [
+      "Tetrachlooretheen",
+      "3 µg/l"
+    ],
+    [
+      "Trichlooretheen",
+      "20 µg/l"
+    ],
+    [
+      "1,2-dichlooretheen",
+      "20 µg/l"
+    ],
+    [
+      "1,1,1-trichloorethaan",
+      "20 µg/l"
+    ],
+    [
+      "Vinylchloride",
+      "8 µg/l"
+    ],
+    [
+      "Som van de vijf hier bovenstaande stoffen",
+      "20 µg/l"
+    ],
+    [
+      "Monochloorbenzeen",
+      "7 µg/l"
+    ],
+    [
+      "Dichloorbenzenen",
+      "3 µg/l"
+    ],
+    [
+      "Trichloorbenzenen",
+      "1 µg/l"
+    ]
+  ]
+}

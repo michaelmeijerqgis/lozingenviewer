@@ -1,0 +1,119 @@
+"use strict";
+const $=id=>document.getElementById(id);
+const defs=[
+ {key:"aangewezen",label:"Aangewezen oppervlaktewater",color:"#156da9",fill:"#367fc1",opacity:.58,on:true},
+ {key:"niet_aangewezen",label:"Niet-aangewezen oppervlaktewater",color:"#43aeb6",fill:"#51c1c5",opacity:.62,on:true},
+ {key:"kwetsbaar",label:"Kwetsbaar gebied oppervlaktewater",color:"#c08332",fill:"#eeb35f",opacity:.25,on:true},
+ {key:"beheergebied",label:"Beheergebied HHNK",color:"#5b7f65",fill:"#98c09b",opacity:0,on:true}
+];
+let map,marker,selected=null,data={},layers={},base=null,manifest=[],norms=null,loaded=false;
+const law="https://lokaleregelgeving.overheid.nl/CVDR702775/3";
+const nfmt=n=>n.toLocaleString("nl-NL",{maximumFractionDigits:2});
+const esc=s=>String(s).replace(/[&<>"']/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[x]));
+function allowed(){try{return sessionStorage.getItem("lozingen-auth")===CONFIG.version}catch{return false}}
+function enter(){ $("login").hidden=true;$("viewer").hidden=false;if(!map)initMap();else map.invalidateSize();}
+function signIn(e){e.preventDefault();if($("password").value!==CONFIG.password){$("loginError").textContent="Onjuist wachtwoord. Probeer opnieuw.";return;}try{sessionStorage.setItem("lozingen-auth",CONFIG.version)}catch{}$("password").value="";$("loginError").textContent="";enter()}
+$("loginForm").addEventListener("submit",signIn);
+$("logout").addEventListener("click",()=>{try{sessionStorage.removeItem("lozingen-auth")}catch{}location.reload()});
+if(allowed())enter();
+async function fetchJSON(url){const res=await fetch(url);if(!res.ok)throw Error(res.status+" "+url);return res.json()}
+function setBase(style){if(base)map.removeLayer(base);base=null;if(style==="none")return;const layer=style==="gray"?"grijs":"standaard";base=L.tileLayer("https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/"+layer+"/EPSG:3857/{z}/{y}/{x}.png",{maxZoom:19,attribution:"© PDOK / Kadaster (BRT)"}).addTo(map);}
+function styleFor(d){return {color:d.color,fillColor:d.fill,fillOpacity:d.opacity,weight:d.key==="beheergebied"?2:1,opacity:.85,dashArray:d.key==="beheergebied"?"7 5":null,smoothFactor:0,interactive:false}}
+async function initMap(){
+ map=L.map("map",{preferCanvas:true,zoomControl:true}).setView([52.7,4.87],9);
+ map.attributionControl.addAttribution("HHNK GIO 2026");
+ map.createPane("gebied"); map.getPane("gebied").style.zIndex=410;
+ map.createPane("kwetsbaar"); map.getPane("kwetsbaar").style.zIndex=420;
+ map.createPane("water"); map.getPane("water").style.zIndex=430;
+ setBase("gray");document.querySelectorAll("input[name=base]").forEach(r=>r.addEventListener("change",()=>setBase(r.value)));
+ L.control.scale({imperial:false}).addTo(map);
+ map.on("click",e=>selectPoint(e.latlng));$("zoomAll").onclick=()=>{if(layers.beheergebied)map.fitBounds(layers.beheergebied.getBounds(),{padding:[20,20]})};
+ $("clear").onclick=()=>{selected=null;if(marker){map.removeLayer(marker);marker=null}renderLocation();renderAssessment()};
+ $("sourceOpen").onclick=e=>{e.preventDefault();$("sources").showModal()};$("sourceClose").onclick=()=>$("sources").close();
+ $("print").onclick=()=>window.print();$("searchForm").addEventListener("submit",searchAddress);
+ ["activity","route","flow","hours","drainage"].forEach(id=>$(id).addEventListener("input",renderAssessment));
+ await Promise.all([
+ fetchJSON("data/manifest.json").then(x=>{manifest=x;renderSources()}).catch(()=>{}),
+ fetchJSON("data/normen.json").then(x=>{norms=x}).catch(()=>{}),
+ ...defs.map(async d=>{
+  const label=document.createElement("label");label.className="layer-row";
+  label.innerHTML='<input type="checkbox" checked disabled><span class="swatch" style="color:'+d.color+';background:'+d.fill+'"></span><span class="layer-text">'+esc(d.label)+'</span><span class="layer-link">…</span>';
+  $("layerList").append(label);const cb=label.querySelector("input"),state=label.querySelector(".layer-link");
+  try{
+   const fc=await fetchJSON("data/"+d.key+".geojson");if(fc.type!=="FeatureCollection"||!fc.features.length)throw Error("Geen bronobjecten");
+   data[d.key]=fc.features.map(f=>{let b=[Infinity,Infinity,-Infinity,-Infinity];for(const ring of f.geometry.coordinates)for(const p of ring){b=[Math.min(b[0],p[0]),Math.min(b[1],p[1]),Math.max(b[2],p[0]),Math.max(b[3],p[1])]};return {geometry:f.geometry,bbox:b}});
+   const pane=d.key==="beheergebied"?"gebied":d.key==="kwetsbaar"?"kwetsbaar":"water";
+   layers[d.key]=L.geoJSON(fc,{pane,style:styleFor(d)});if(d.on)layers[d.key].addTo(map);
+   cb.disabled=false;cb.checked=d.on;state.textContent="✓";cb.onchange=()=>cb.checked?layers[d.key].addTo(map):map.removeLayer(layers[d.key]);
+  }catch(e){state.textContent="Niet geladen";cb.checked=false;console.error(d.key,e)}
+ })
+ ]);
+ loaded=true;const c=Object.keys(data).length;$("mapStatus").textContent=c===4?"4 officiële kaartlagen geladen":c+" van 4 kaartlagen geladen; ontbrekende bronnen niet toetsen";
+ if(layers.beheergebied)map.fitBounds(layers.beheergebied.getBounds(),{padding:[20,20]});
+ renderLocation();renderAssessment();
+}
+function renderSources(){$("sourceList").innerHTML=manifest.map(s=>'<div class="source-entry"><strong>'+esc(s.name)+'</strong><p>'+s.polygons+' polygononderdelen · '+s.vertices.toLocaleString("nl-NL")+' broncoördinaten</p><p><a target="_blank" rel="noopener" href="'+esc(s.publication)+'">Officiële bekendmaking</a><a target="_blank" rel="noopener" href="'+esc(s.gml)+'">Authentiek GML</a><a download href="data/'+esc(s.key)+'.geojson">GeoJSON</a></p><p class="caption">'+esc(s.expression)+'</p></div>').join("")}
+function ringContains(r,x,y){
+ let inside=false;
+ for(let i=0,j=r.length-1;i<r.length;j=i++){
+  const [a,b]=r[j],[c,d]=r[i];const dx=c-a,dy=d-b;
+  const cross=(x-a)*dy-(y-b)*dx;
+  if(Math.abs(cross)<1e-14&&x>=Math.min(a,c)-1e-10&&x<=Math.max(a,c)+1e-10&&y>=Math.min(b,d)-1e-10&&y<=Math.max(b,d)+1e-10)return true;
+  if((b>y)!==(d>y)&&x<(c-a)*(y-b)/(d-b)+a)inside=!inside;
+ }return inside
+}
+function hit(key,p){if(!data[key])return null;const x=p.lng,y=p.lat;return data[key].some(({geometry,bbox:b})=>x>=b[0]&&x<=b[2]&&y>=b[1]&&y<=b[3]&&ringContains(geometry.coordinates[0],x,y)&&!geometry.coordinates.slice(1).some(r=>ringContains(r,x,y)))}
+function getLocation(){if(!selected)return null;return Object.fromEntries(defs.map(d=>[d.key,hit(d.key,selected)]))}
+function category(s){if(!s||s.aangewezen===null||s.niet_aangewezen===null)return "unknown";if(s.aangewezen&&s.niet_aangewezen)return "overlap";if(s.aangewezen)return "aangewezen";if(s.niet_aangewezen)return "niet_aangewezen";return "none"}
+function selectPoint(p){selected=p;if(marker)marker.setLatLng(p);else marker=L.circleMarker(p,{radius:8,color:"#fff",weight:3,fillColor:"#143e4a",fillOpacity:1}).addTo(map);renderLocation();renderAssessment()}
+function renderLocation(){
+ $("clear").disabled=!selected;
+ if(!selected){$("coord").textContent="Selecteer een lozingspunt op de kaart.";$("location").className="empty";$("location").textContent="Nog geen locatie geselecteerd.";return}
+ $("coord").textContent=selected.lat.toFixed(6)+", "+selected.lng.toFixed(6)+" (WGS84)";
+ const s=getLocation(),cat=category(s);const value={aangewezen:"Aangewezen",niet_aangewezen:"Niet-aangewezen",overlap:"Overlap – controleren",none:"Geen overlap met water",unknown:"Onbekend – bron niet geladen"}[cat];
+ const yesno=v=>v===null?"Onbekend":v?"Overlap":"Geen overlap";
+ const row=(k,v,cls="")=>'<div class="loc-row"><span>'+esc(k)+'</span><strong class="'+cls+'">'+esc(v)+'</strong></div>';
+ $("location").className="";$("location").innerHTML=row("Oppervlaktewater",value,cat==="overlap"||cat==="none"||cat==="unknown"?"flag":"")+row("Kwetsbaar gebied",yesno(s.kwetsbaar),s.kwetsbaar?"flag":"")+row("Beheergebied HHNK",yesno(s.beheergebied),s.beheergebied?"okay":"flag")+(cat==="none"?'<p class="caption">Klik in de watergeometrie bij het feitelijke uitstroompunt. Geen overlap betekent niet automatisch niet-aangewezen water.</p>':"");
+}
+function inputNum(id){const s=$(id).value;const n=Number(s);return s!==""&&Number.isFinite(n)&&n>=0?n:null}
+function rule(title,body,warn=false){return '<div class="rule'+(warn?' warn':'')+'"><strong>'+esc(title)+'</strong><p>'+esc(body)+'</p></div>'}
+function renderAssessment(){
+ const act=$("activity").value,route=$("route").value,drain=$("drainage").value,flow=inputNum("flow"),hours=inputNum("hours"),s=getLocation(),cat=category(s);
+ $("drainage").disabled=act!=="ont";
+ let out="";
+ if(flow!==null&&hours!==null)out+=rule("Totaal lozingsvolume",nfmt(flow*hours)+" m³, uitgaande van continu lozen met het ingevulde debiet.");
+ if(route!=="opp"){
+   const name={hem:"Schoonwaterriool",bod:"In of op de bodem",vuil:"Vuilwaterriool",unknown:"Lozingsroute onbekend"}[route];
+   out+=rule(name,"Controleer het gemeentelijke omgevingsplan, de toepasselijke landelijke regels, zorgplicht en voorwaarden van de beheerder. Deze versie bevat alleen uitgewerkte HHNK-regels voor rechtstreeks lozen op oppervlaktewater.",true);
+ }else if(!s||s.beheergebied!==true){
+   out+=rule("Beheerder nog niet bevestigd","Selecteer het werkelijke lozingspunt binnen het beheergebied van HHNK. Buiten het gebied gelden mogelijk andere regels; controleer de bevoegde waterbeheerder.",true);
+ }else if(cat==="none"||cat==="overlap"||cat==="unknown"){
+  out+=rule("Waterlichaam niet eenduidig vastgesteld","Controleer het uitstroompunt en de officiële geometrieën voordat de regels worden toegepast.",true);
+ }else{
+   if(s.kwetsbaar===true)out+=rule("Vergunningplicht – art. 3.9 lid 1","Het lozingspunt ligt in kwetsbaar gebied oppervlaktewater.",true);
+   else if(flow!==null&&flow>50||act==="ont"&&drain==="controlled")out+=rule("Vergunningplicht – art. 3.9 lid 2","Debiet boven 50 m³/uur of gecontroleerde/peilgestuurde drainage.",true);
+   else if(s.kwetsbaar===null||flow===null||(act==="ont"&&drain==="unknown"))out+=rule("Vergunningplicht nog controleren","Niet alle benodigde gegevens zijn bekend.",true);
+   else out+=rule("Algemene regels – art. 3.10","Op basis van de ingevulde gegevens is geen vergunninggrond uit artikel 3.9 gesignaleerd. Controleer toepassingsbereik en eventuele andere voorschriften.");
+   if(act==="san")out+=rule("Informatieplicht – art. 3.11","In beginsel minimaal vier weken voor de start of wijziging.");
+   else if(drain==="polder"||drain==="free"||hours!==null&&hours<=48)out+=rule("Informatieplicht – art. 3.11","Op basis van de opgegeven gegevens kan een uitzondering gelden. Controleer de voorwaarden van lid 3.");
+   else if(hours===null||drain==="unknown")out+=rule("Informatieplicht – art. 3.11","Vul duur en type ontwatering in om de termijn te bepalen.",true);
+   else if(hours<=8*7*24)out+=rule("Informatieplicht – art. 3.11","Bij een duur langer dan 48 uur en maximaal 8 weken: ten minste 15 werkdagen vóór aanvang.");
+   else out+=rule("Informatieplicht – art. 3.11","In beginsel minimaal vier weken voor aanvang.");
+   if(act==="san"){
+     out+=rule("Emissiegrenswaarden – art. 3.13",cat==="aangewezen"?"Tabel 3.1: aangewezen oppervlaktewaterlichaam.":"Tabel 3.2: niet-aangewezen oppervlaktewaterlichaam.");
+     if(norms?.[cat])out+='<table class="norms"><thead><tr><th>Stof</th><th>Grenswaarde</th></tr></thead><tbody>'+norms[cat].map(r=>'<tr><td>'+esc(r[0])+'</td><td>'+esc(r[1])+'</td></tr>').join("")+'</tbody></table><p class="caption">Steekmonster; meet- en analysevereisten conform artikel 3.12.</p>';
+     else out+=rule("Normtabel ontbreekt","Raadpleeg de officiële verordening.",true);
+   }else if(drain==="polder")out+=rule("Ontwatering – art. 3.14","Bij een woonperceel volgens het polderprincipe kan de uitzondering van lid 4 gelden. De zorgplicht blijft van belang.");
+   else out+=rule("Ontwatering – art. 3.14","Onopgeloste stoffen: 50 mg/l (steekmonster). Bij bronnering moet chloride lager dan of vergelijkbaar met het ontvangende water zijn. Controleer de uitzonderingen van lid 4.");
+   out+=rule("Specifieke zorgplicht – art. 3.3","Beoordeel ook mogelijke verontreinigingen, visuele effecten en gevolgen voor het ontvangende water. Geen aanvullende regionale toetsingsafspraken opgenomen.");
+ }
+ out+='<p class="caption">Bron: <a href="'+law+'" target="_blank" rel="noopener">Waterschapsverordening HHNK, versie 2026</a>. Controleer op wijzigingen en maatwerk.</p>';
+ $("assessment").innerHTML=out;
+}
+async function searchAddress(e){
+ e.preventDefault();const q=$("address").value.trim();const box=$("searchResults");box.textContent="Zoeken…";
+ try{const r=await fetchJSON("https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?q="+encodeURIComponent(q)+"&rows=6");box.textContent="";
+ for(const d of r.response.docs){const p=d.centroide_ll?.match(/POINT\s*\(\s*([-\d.]+)\s+([-\d.]+)\s*\)/);if(!p)continue;const b=document.createElement("button");b.type="button";b.className="result";b.textContent=d.weergavenaam;b.onclick=()=>{map.setView([Number(p[2]),Number(p[1])],16);box.textContent="Klik vervolgens op het werkelijke lozingspunt.";};box.append(b)}
+ if(!box.children.length)box.textContent="Geen resultaten.";
+ }catch{box.textContent="Adreszoeker tijdelijk niet beschikbaar. Navigeer op de kaart."}
+}
