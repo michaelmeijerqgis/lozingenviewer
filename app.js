@@ -25,12 +25,13 @@ async function initMap(){
  map.createPane("gebied"); map.getPane("gebied").style.zIndex=410;
  map.createPane("kwetsbaar"); map.getPane("kwetsbaar").style.zIndex=420;
  map.createPane("water"); map.getPane("water").style.zIndex=430;
- setBase("gray");if(window.initGroundwater)window.initGroundwater(map);if(window.initSad)window.initSad(map);if(window.initSewer)window.initSewer(map);if(window.initAreaCheck)window.initAreaCheck(map,{changed:renderAssessment,selectOutlet:selectPoint,context:assessmentContext});const updateSurface=bindLayerGroup("toggleSurface","layerList");bindLayerGroup("toggleGroundwater","gwLayers");bindLayerGroup("toggleSewer","sewerLayers");document.querySelectorAll("input[name=base]").forEach(r=>r.addEventListener("change",()=>setBase(r.value)));
+ setBase("gray");if(window.initGroundwater)window.initGroundwater(map);if(window.initSad)window.initSad(map);if(window.initSewer)window.initSewer(map,{inspectWater:inspectTraceWater,changed:renderAssessment,cancelAreaMode:()=>window.cancelAreaSelection?.()});if(window.initAreaCheck)window.initAreaCheck(map,{changed:renderAssessment,selectOutlet:selectPoint,context:assessmentContext});const updateSurface=bindLayerGroup("toggleSurface","layerList");bindLayerGroup("toggleGroundwater","gwLayers");bindLayerGroup("toggleSewer","sewerLayers");document.querySelectorAll("input[name=base]").forEach(r=>r.addEventListener("change",()=>setBase(r.value)));
  L.control.scale({imperial:false}).addTo(map);
- let clickSeq=0;map.on("click",async e=>{const seq=++clickSeq;if(window.handleAreaClick&&await window.handleAreaClick(e))return;if(seq!==clickSeq)return;if(window.inspectSadPoint&&await window.inspectSadPoint(e))return;if(seq===clickSeq)selectPoint(e.latlng);});$("zoomAll").onclick=()=>{if(layers.beheergebied)map.fitBounds(layers.beheergebied.getBounds(),{padding:[20,20]})};
+ let clickSeq=0;map.on("click",async e=>{const seq=++clickSeq;if(window.sewerSelectionActive?.())return;if(window.handleAreaClick&&await window.handleAreaClick(e))return;if(seq!==clickSeq)return;if(window.inspectSadPoint&&await window.inspectSadPoint(e))return;if(seq===clickSeq)selectPoint(e.latlng);});$("zoomAll").onclick=()=>{if(layers.beheergebied)map.fitBounds(layers.beheergebied.getBounds(),{padding:[20,20]})};
  $("clear").onclick=()=>{selected=null;if(marker){map.removeLayer(marker);marker=null}renderLocation();renderAssessment()};
  $("sourceOpen").onclick=e=>{e.preventDefault();$("sources").showModal()};$("sourceClose").onclick=()=>$("sources").close();
  $("print").onclick=()=>window.print();$("reportDownload").onclick=()=>window.DownloadLozingReport?.(buildReportData());$("searchForm").addEventListener("submit",searchAddress);
+ $("route").addEventListener("change",()=>{if($("route").value==="hem")$("tracePanel").open=true;});
  ["activity","route","flow","hours","drainage","depth"].forEach(id=>$(id).addEventListener("input",renderAssessment));
  await Promise.all([
  fetchJSON("data/manifest.json").then(x=>{manifest=x;renderSources()}).catch(()=>{}),
@@ -52,7 +53,7 @@ async function initMap(){
  updateSurface();
  loaded=true;const c=Object.keys(data).length;$("mapStatus").textContent=c===4?"4 officiële kaartlagen geladen":c+" van 4 kaartlagen geladen; ontbrekende bronnen niet toetsen";
  if(layers.beheergebied)map.fitBounds(layers.beheergebied.getBounds(),{padding:[20,20]});
- renderLocation();renderAssessment();
+ renderLocation();renderAssessment();window.refreshSewerTrace?.();
 }
 function renderSources(){$("sourceList").innerHTML=manifest.map(s=>'<div class="source-entry"><strong>'+esc(s.name)+'</strong><p>'+s.polygons+' polygononderdelen · '+s.vertices.toLocaleString("nl-NL")+' broncoördinaten</p><p><a target="_blank" rel="noopener" href="'+esc(s.publication)+'">Officiële bekendmaking</a><a target="_blank" rel="noopener" href="'+esc(s.gml)+'">Authentiek GML</a><a download href="data/'+esc(s.key)+'.geojson">GeoJSON</a></p><p class="caption">'+esc(s.expression)+'</p></div>').join("")}
 function ringContains(r,x,y){
@@ -140,5 +141,22 @@ function buildReportData(){
  const area=window.getAreaReport?.()||{rows:[],status:"Niet beschikbaar"};
  const result=[...$("assessment").querySelectorAll(".rule")].map(n=>({title:n.querySelector("strong")?.textContent||"Resultaat",text:n.querySelector("p")?.textContent||""}));
  const locations=[...$("location").querySelectorAll(".loc-row")].map(n=>[n.querySelector("span")?.textContent,n.querySelector("strong")?.textContent]);
- return {date:new Date().toLocaleString("nl-NL",{timeZone:"Europe/Amsterdam"}),project:$("projectRef").value.trim(),activity:opt("activity"),route:opt("route"),drainage:opt("drainage"),depth:opt("depth"),flow:$("flow").value,hours:$("hours").value,coord:selected?[selected.lng,selected.lat]:null,locations,context:assessmentContext(),result,area,law,legalLabel:category(getLocation()),officialNorms:norms,ruleTable:[...$("assessment").querySelectorAll(".norms tbody tr")].map(n=>[...n.cells].map(c=>c.textContent))};
+ return {trace:window.getSewerTraceReport?.()||null,date:new Date().toLocaleString("nl-NL",{timeZone:"Europe/Amsterdam"}),project:$("projectRef").value.trim(),activity:opt("activity"),route:opt("route"),drainage:opt("drainage"),depth:opt("depth"),flow:$("flow").value,hours:$("hours").value,coord:selected?[selected.lng,selected.lat]:null,locations,context:assessmentContext(),result,area,law,legalLabel:category(getLocation()),officialNorms:norms,ruleTable:[...$("assessment").querySelectorAll(".norms tbody tr")].map(n=>[...n.cells].map(c=>c.textContent))};
+}
+
+function inspectTraceWater(xy){
+ if(!xy||!defs.every(d=>data[d.key]))return "HHNK-watergeometrieën nog niet volledig geladen.";
+ const p={lng:xy[0],lat:xy[1]},s=Object.fromEntries(defs.map(d=>[d.key,hit(d.key,p)])),cat=category(s);
+ if(s.beheergebied!==true)return "Lozingsobject ligt buiten het geladen beheergebied HHNK.";
+ const names={aangewezen:"aangewezen oppervlaktewater",niet_aangewezen:"niet-aangewezen oppervlaktewater"};
+ if(names[cat])return "Geometrische overlap met "+names[cat]+(s.kwetsbaar?"; kwetsbaar gebied":"")+". Controleer de feitelijke uitmonding.";
+ if(cat==="overlap")return "Overlap met beide oppervlaktewatercategorieën; watercategorie controleren.";
+ const out=[],dy=25/111195,dx=dy/Math.cos(p.lat*Math.PI/180);
+ for(const key of ["aangewezen","niet_aangewezen"]){let best=25.001;for(const f of data[key]){
+  const b=f.bbox;if(p.lng<b[0]-dx||p.lng>b[2]+dx||p.lat<b[1]-dy||p.lat>b[3]+dy)continue;
+  for(const ring of f.geometry.coordinates)for(let i=1;i<ring.length;i++){const a=ring[i-1],q=ring[i];if(p.lng<Math.min(a[0],q[0])-dx||p.lng>Math.max(a[0],q[0])+dx||p.lat<Math.min(a[1],q[1])-dy||p.lat>Math.max(a[1],q[1])+dy)continue;
+  const mx=111195*Math.cos(p.lat*Math.PI/180),my=111195,x=(a[0]-p.lng)*mx,y=(a[1]-p.lat)*my,u=(q[0]-a[0])*mx,v=(q[1]-a[1])*my,t=Math.max(0,Math.min(1,-(x*u+y*v)/(u*u+v*v||1)));best=Math.min(best,Math.hypot(x+t*u,y+t*v));}
+ }
+ if(best<=25)out.push(names[key]+" ca. "+Math.round(best)+" m");}
+ return out.length?"Nabij "+out.join(" / ")+". Geen bewezen uitmonding.":"Geen overlap of watergeometrie binnen 25 m; ontvangend water niet vastgesteld.";
 }

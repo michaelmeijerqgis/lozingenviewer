@@ -199,3 +199,26 @@ Bron: https://www.pdok.nl/ogc-webservices/-/article/bro-milieuhygi%C3%ABnisch-bo
   stromingsrichtinganalyse; controleer de daadwerkelijke situatie bij
   de gemeentelijke beheerder. Bronvermelding: PDOK / Stichting RIONED
   en betrokken bronhouders.
+
+## Versie 0.6 – OD NHN-huisstijl, grondwaterkaart en HWA-tracé
+
+- Viewer en downloadbare PDF gebruiken het openbare OD NHN-logo en de logokleuren
+  (#8abf36 en #82368c; donkere varianten voor contrast). Bron logo:
+  https://www.odnhn.nl/app/themes/sage/resources/images/logo.svg
+- Overschrijdingen worden per peilbuis, stof, meetwaarde, toetswaarde, referentie
+  en monsterdatum weergegeven. Onzekere vergelijkingen staan afzonderlijk.
+  Een meting kan verschillende referenties overschrijden. De waarden en
+  toetslogica van versie 0.5 zijn behouden.
+- De PDF haalt een BRT-grijs achtergrondkaart op, tekent onderzoeksgebied,
+  lozingspunt en alle gevonden SAD-peilbuizen uit geraadpleegde onderzoeken.
+  GMW-monitoringputten binnen het gebied worden aanvullend opgevraagd, zonder
+  automatische GAR-kwaliteitstoets. Codes in kaart en peilbuizentabel komen
+  overeen. Bij grote dichtheid worden labels beperkt; de tabel blijft volledig.
+  Als kaarttegels niet laden worden geometrieën toch weergegeven.
+- HWA-tracé: selecteer een hemelwaterleiding (zoom >= 16). Binnen een
+  zoekuitsnede van 250/500/1000 m worden PDOK GWSW-leidingen, uitlaatconstructies
+  en overstorten opgehaald; verbindingen uitsluitend op exacte aansluit-ID's
+  binnen dezelfde dataset. BOB-verhang is indicatief, geen bewezen afvoerrichting.
+  De bron kan onvolledig zijn; nabijheid van een object of oppervlaktewater is
+  geen bewijs van een verbinding of feitelijke uitmonding. Er wordt geen
+  lozingspunt automatisch gekozen en de juridische toetsing verandert niet.

@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const W=595.28,H=841.89,M=43,R=W-M;
-const C={ink:[.10,.23,.26],teal:[.07,.32,.38],soft:[.93,.97,.97],line:[.80,.87,.87],muted:[.34,.43,.45],orange:[.65,.25,.12],amber:[.57,.36,.10],white:[1,1,1],pale:[.98,.96,.91]};
+const C={ink:[.16,.22,.17],teal:[.44,.22,.49],green:[.54,.75,.21],soft:[.95,.97,.92],line:[.84,.88,.81],muted:[.35,.40,.34],orange:[.67,.17,.13],amber:[.60,.36,.07],white:[1,1,1],pale:[.99,.95,.93]};
 const clean=s=>String(s??"").replace(/μ/g,"µ").replace(/₀/g,"0").replace(/₁/g,"1").replace(/₂/g,"2").replace(/₃/g,"3").replace(/₄/g,"4").replace(/⁺/g,"+").replace(/⁻/g,"-").replace(/α/g,"alfa").replace(/β/g,"beta").replace(/γ/g,"gamma").replace(/→/g,"->").replace(/≤/g,"<=").replace(/≥/g,">=").replace(/≈/g,"ca.").replace(/[\r\n\t]/g," ");
 const ext={"€":128,"‚":130,"ƒ":131,"„":132,"…":133,"†":134,"‡":135,"ˆ":136,"‰":137,"Š":138,"‹":139,"Œ":140,"Ž":142,"‘":145,"’":146,"“":147,"”":148,"•":149,"–":150,"—":151,"™":153,"š":154,"›":155,"œ":156,"ž":158,"Ÿ":159};
 const hex=s=>Array.from(clean(s),c=>{let n=c.charCodeAt(0);return (n<128||n>=160&&n<=255?n:ext[c]??63).toString(16).padStart(2,"0")}).join("");
@@ -10,18 +10,47 @@ const width=(s,size)=>Array.from(clean(s)).reduce((sum,c)=>sum+(/[ilI1.,:; !'|]/
 function wrap(s,size,max){const words=clean(s).split(/\s+/),lines=[];let line="";for(let word of words){if(!word)continue;if(width(word,size)>max){if(line){lines.push(line);line=""}while(width(word,size)>max){let cut=1;while(cut<word.length&&width(word.slice(0,cut+1),size)<=max)cut++;lines.push(word.slice(0,cut));word=word.slice(cut);}line=word;}else if(!line)line=word;else if(width(line+" "+word,size)<=max)line+=" "+word;else{lines.push(line);line=word;}}if(line)lines.push(line);return lines.length?lines:[""];}
 const rgb=a=>a.join(" "),num=n=>Number(n).toFixed(2);
 function createPdf(data){
- const pages=[];let p=[],y=0;
+ const pages=[],images=[];let p=[],y=0;
  const text=(x,t,s,size=10,bold=false,color=C.ink)=>p.push("BT /"+(bold?"F2":"F1")+" "+size+" Tf "+rgb(color)+" rg 1 0 0 1 "+num(x)+" "+num(H-t)+" Tm <"+hex(s)+"> Tj ET");
  const rect=(x,t,w,h,fill,stroke)=>p.push((fill?rgb(fill)+" rg ":"")+(stroke?rgb(stroke)+" RG .7 w ":"")+[x,H-t-h,w,h].map(num).join(" ")+" re "+(fill&&stroke?"B":fill?"f":"S"));
  const line=(x,t,x2,t2,color=C.line)=>p.push(rgb(color)+" RG .6 w "+num(x)+" "+num(H-t)+" m "+num(x2)+" "+num(H-t2)+" l S");
  const circle=(x,t,r,color)=>{const a=r*.5522847498,Z=H-t;p.push(rgb(color)+" rg "+num(x+r)+" "+num(Z)+" m "+[x+r,Z+a,x+a,Z+r,x,Z+r].map(num).join(" ")+" c "+[x-a,Z+r,x-r,Z+a,x-r,Z].map(num).join(" ")+" c "+[x-r,Z-a,x-a,Z-r,x,Z-r].map(num).join(" ")+" c "+[x+a,Z-r,x+r,Z-a,x+r,Z].map(num).join(" ")+" c f")};
- function newPage(){if(p.length)pages.push(p);p=[];rect(0,0,W,74,C.teal);text(M,31,"Omgevingsdienst Noord-Holland Noord",11,false,C.white);text(M,53,"Lozingscheck",20,true,C.white);text(R-132,28,"INTERNE RAADPLEEGHULP",8,true,C.white);y=98;}
+ const drawImage=(im,x,t,w,h)=>{if(!im?.hex||!im.width||!im.height)return;let n=images.indexOf(im);if(n<0){n=images.length;images.push(im);}p.push("q "+[w,0,0,h,x,H-t-h].map(num).join(" ")+" cm /Im"+(n+1)+" Do Q");};
+ function newPage(){if(p.length)pages.push(p);p=[];rect(0,0,W,77,C.white);rect(0,72,W,5,C.green);if(data.logo)drawImage(data.logo,M,17,118,118*data.logo.height/data.logo.width);else{text(M,27,"Omgevingsdienst",11,true,C.teal);text(M,42,"Noord-Holland Noord",10,false,C.teal);}line(176,17,176,58,C.line);text(190,36,"Lozingscheck",19,true,C.teal);text(190,52,"Interne raadpleeghulp",9,false,C.muted);y=103;}
  function need(h){if(y+h>H-53)newPage()}
  function heading(s){need(35);y+=5;text(M,y,s,13,true,C.teal);y+=11;line(M,y,R,y);y+=15;}
  function para(s,{size=10,bold=false,color=C.ink,x=M,max=R-M,leading=14,after=7}={}){for(const t of wrap(s,size,max)){need(leading);text(x,y,t,size,bold,color);y+=leading;}y+=after;}
  function kv(k,v){const l=wrap(v||"Onbekend",10,R-M-137);need(Math.max(19,l.length*13+6));text(M,y,k,9,true,C.muted);for(let i=0;i<l.length;i++)text(M+137,y+i*13,l[i],10,false);y+=Math.max(19,l.length*13+6);}
  function banner(s){const lines=wrap(s,10,R-M-24);need(lines.length*14+25);rect(M,y-13,R-M,lines.length*14+15,C.soft,C.line);lines.forEach((v,i)=>text(M+12,y+i*14,v,10,true,C.teal));y+=lines.length*14+14;}
+ function table(headers,widths,items,{color=C.teal,size=8.5}={}){
+  if(!items.length)return;
+  const hLines=headers.map((h,i)=>wrap(h,8.5,widths[i]-12)),hH=Math.max(...hLines.map(a=>a.length))*11+12;
+  function th(){need(hH+25);let x=M;rect(M,y-9,R-M,hH,color);hLines.forEach((ls,i)=>{ls.forEach((l,j)=>text(x+6,y+3+j*11,l,8.5,true,C.white));x+=widths[i];});y+=hH;}
+  th();items.forEach((row,i)=>{const cells=row.map((v,j)=>wrap(v??"",size,widths[j]-12)),height=Math.max(1,...cells.map(l=>l.length))*11+12;
+   if(y+height>H-55){newPage();th();}
+   // Lange velden blijven volledig zichtbaar; waar nodig voortzetting op nieuwe pagina.
+   let offset=0,max=Math.max(...cells.map(l=>l.length));
+   while(offset<max){let available=Math.floor((H-55-y-12)/11);if(available<1){newPage();th();available=Math.floor((H-55-y-12)/11);}
+    let n=Math.min(available,max-offset),rh=n*11+12;rect(M,y-9,R-M,rh,i%2?C.soft:C.white,C.line);let x=M;
+    cells.forEach((ls,j)=>{ls.slice(offset,offset+n).forEach((l,k)=>text(x+6,y+3+k*11,l,size,j===0,j===0?color:C.ink));x+=widths[j];});y+=rh;offset+=n;if(offset<max){newPage();th();}
+   }
+  });y+=13;
+ }
  const ref=window.ReferenceCheck,ctx=data.context||{},area=data.area||{rows:[]};const rows=area.rows||[];
+ const wr=window.WellReport,wells=data.wells||wr?.build(area.points||[],rows,ctx)||[],over=wr?.table(wells,"above")||[],uncertain=wr?.table(wells,"uncertain")||[];
+ const colors={above:C.orange,uncertain:C.amber,below:[.08,.49,.47],none:[.51,.57,.58]};
+ const legend=[["above","Hoger dan referentie"],["uncertain","Onzeker"],["below","Geen hogere waarde aangetroffen"],["none","Geen vergelijkbare meting"]];
+ function drawLegend(){for(const [state,label] of legend){need(15);circle(M+5,y-3,4,colors[state]);text(M+17,y,label,9,false,C.ink);y+=15;}para("Cirkel: SAD-peilbuis | G-code / ruit: BRO GMW-monitoringput | groene lijn: onderzoeksgebied | donkere ruit: lozingspunt",{size:8.5,color:C.muted,leading:11,after:5});}
+ function mapBlock(im){const h=(R-M)*im.height/im.width;need(h+35);drawImage(im,M,y-8,R-M,h);y+=h+10;para(im.source||"",{size:8,leading:10,color:C.muted,after:5});}
+ function fallbackMap(){const polys=area.geometry?.type==="Polygon"?[area.geometry.coordinates]:area.geometry?.type==="MultiPolygon"?area.geometry.coordinates:[];const pts=[...polys.flat(2),...wells.map(w=>w.xy)].filter(q=>Array.isArray(q)&&q.length>=2&&q.slice(0,2).every(Number.isFinite));if(!pts.length&&data.coord)pts.push(data.coord);if(!pts.length)return;
+  need(245);const top=y-8,ww=R-M,hh=218;rect(M,top,ww,hh,C.soft,C.line);const mean=pts.reduce((a,q)=>a+q[1],0)/pts.length,cos=Math.cos(mean*Math.PI/180),xs=pts.map(q=>q[0]*cos),ys=pts.map(q=>q[1]),minx=Math.min(...xs),maxx=Math.max(...xs),miny=Math.min(...ys),maxy=Math.max(...ys);
+  const scale=Math.min((ww-65)/Math.max(maxx-minx,.00006),(hh-48)/Math.max(maxy-miny,.00006)),project=q=>[M+ww/2+(q[0]*cos-(minx+maxx)/2)*scale,top+hh/2+((miny+maxy)/2-q[1])*scale];
+  for(const poly of polys){let parts=[];for(const ring of poly){if(!ring.length)continue;parts.push(ring.map(project).map((q,i)=>num(q[0])+" "+num(H-q[1])+(i?" l":" m")).join(" ")+" h");}p.push(rgb([.86,.94,.76])+" rg "+rgb([.30,.53,.15])+" RG 1.1 w "+parts.join(" ")+" B*");}
+  if(data.coord){const q=project(data.coord);if(q[0]>M+10&&q[0]<R-10&&q[1]>top+10&&q[1]<top+hh-10)circle(q[0],q[1],4,C.teal);}
+  const used=[];for(const w of wells.slice().sort((a,b)=>a.state==="above"?-1:b.state==="above"?1:0)){if(!w.xy)continue;const q=project(w.xy);circle(q[0],q[1],4,colors[w.state]);if(!used.some(v=>Math.hypot(v[0]-q[0],v[1]-q[1])<24)&&q[0]+28<R&&q[1]>top+14){text(q[0]+5,q[1]-4,w.code,7,true,colors[w.state]);used.push(q);}}
+  text(R-23,top+16,"N",9,true,C.teal);line(R-21,top+30,R-21,top+18,C.teal);y=top+hh+13;para("Schematische kaart zonder achtergrond (bron niet beschikbaar); alle locaties met coördinaten zijn opgenomen. Bij dicht bij elkaar gelegen punten kan een code overlappen of ontbreken. Zie de peilbuistabel.",{size:8,color:C.muted,leading:11,after:5});
+ }
+
  newPage();text(M,y,"Rapport locatie en grondwaterkwaliteit",15,true,C.ink);y+=23;kv("Datum / tijd",data.date);if(data.project)kv("Zaaknummer / project",data.project);
  heading("Uitgangspunten");
  kv("Activiteit",data.activity);kv("Lozingsroute",data.route);if(ctx.act==="ont")kv("Type drainage",data.drainage);
@@ -31,25 +60,34 @@ function createPdf(data){
  kv("Lozingspunt",data.coord?data.coord[1].toFixed(6)+", "+data.coord[0].toFixed(6)+" (WGS84)":"Niet geselecteerd");
  for(const [k,v] of data.locations||[])kv(k,v);
  kv("Onderzoeksgebied",area.label);if(area.size!=null)kv("Oppervlakte",Math.round(area.size).toLocaleString("nl-NL")+" m² (indicatief)");
- // Schematische ligging: geen claims over niet-opgenomen basemap of leidingnet.
- const polys=area.geometry?.type==="Polygon"?[area.geometry.coordinates]:area.geometry?.type==="MultiPolygon"?area.geometry.coordinates:[];
- const points=[...polys.flat(2),...(data.coord?[data.coord]:[])].filter(q=>Array.isArray(q)&&q.length>=2&&q.every(Number.isFinite));
- if(points.length){
-  need(167);const top=y-6,ww=R-M,hh=137;rect(M,top,ww,hh,C.soft,C.line);
-  const mean=points.reduce((s,q)=>s+q[1],0)/points.length,cos=Math.cos(mean*Math.PI/180),xs=points.map(q=>q[0]*cos),ys=points.map(q=>q[1]);const minx=Math.min(...xs),maxx=Math.max(...xs),miny=Math.min(...ys),maxy=Math.max(...ys);
-  const scale=Math.min((ww-64)/Math.max(maxx-minx,0.00006),(hh-42)/Math.max(maxy-miny,0.00006));
-  const project=q=>[M+ww/2+(q[0]*cos-(minx+maxx)/2)*scale,top+hh/2+((miny+maxy)/2-q[1])*scale];
-  for(const poly of polys){let parts=[];for(const ring of poly){if(!ring.length)continue;const coords=ring.map(project);parts.push(coords.map((q,i)=>num(q[0])+" "+num(H-q[1])+(i?" l":" m")).join(" ")+" h");}p.push(rgb([.70,.87,.85])+" rg "+rgb(C.teal)+" RG 1.1 w "+parts.join(" ")+" B*");}
-  if(data.coord){const q=project(data.coord);circle(q[0],q[1],4,C.orange);}
-  text(R-23,top+15,"N",9,true,C.teal);line(R-21,top+29,R-21,top+17,C.teal);text(M+9,top+hh-9,"Onderzoeksgebied (groen)     Lozingspunt (oranje)",8,false,C.muted);
-  y=top+hh+13;para("Schematische ligging zonder achtergrondkaart; niet bedoeld als maatvaste grensbepaling.",{size:8,color:C.muted,leading:11,after:5});
- }
  heading("Samenvatting grondwaterkwaliteit");
  para(area.status||"Geen brongegevens opgehaald.");
  if(!area.complete)para("De raadpleging is niet volledig of niet uitgevoerd. Dit is geen bewijs voor schone grondwaterkwaliteit.",{color:C.orange,bold:true});
- if(ref?.data&&rows.length){const a=ref.summarize(rows,ctx);banner(a.above+" hoger dan referentie  |  "+a.uncertain+" onzeker  |  "+a.below+" niet hoger / onder rapportagegrens  |  "+a.not_comparable+" niet vergelijkbaar");if(a.anomalous.length)para("Aandachtspunten: "+a.anomalous.join(", "));}
+ if(ref?.data&&rows.length){const a=ref.summarize(rows,ctx);banner("Meetwaarden (Excel): "+a.above+" hoger dan referentie  |  "+a.uncertain+" onzeker  |  "+a.below+" niet hoger / onder rapportagegrens  |  "+a.not_comparable+" niet vergelijkbaar");if(a.anomalous.length)para("Aandachtspunten: "+a.anomalous.join(", "));}
  else para("Er zijn geen toetsbare historische analyseresultaten beschikbaar of de toetswaardentabel is niet geladen.",{color:C.muted});
  para("De aangeleverde Excel-waarden worden als afzonderlijke beoordelingsreferenties gebruikt. Streefwaarden zijn geen emissiegrenswaarden. Historische meetwaarden zijn geen analyse van het werkelijk te lozen water.");
+ if(wr){
+  heading("Overschrijdingen van beoordelingsreferenties");
+  para(over.length?over.length+" hogere vergelijkingen bij "+wells.filter(w=>w.state==="above").length+" peilbuizen. Een meting kan meerdere referenties overschrijden.":"Geen hogere waarde aangetoond in de vergelijkbare, opgehaalde metingen.",{bold:true,color:over.length?C.orange:C.muted});
+  const widths=[91,81,66,74,108,89.28],headers=["Peilbuis / code","Stof","Meetwaarde","Toetswaarde","Referentie","Datum / monster"];
+  const cells=v=>[v.well,v.substance,v.value,v.threshold,v.reference+(v.reason?" ("+v.reason+")":""),[v.date,v.sample,v.filter].filter(Boolean).join(" / ")];
+  table(headers,widths,over.map(cells),{color:C.orange});
+  if(uncertain.length){heading("Onzekere vergelijkingen");para("Onder andere rapportagegrenzen boven de referentie; geen bewezen overschrijding.",{size:9,color:C.muted});table(headers,widths,uncertain.map(cells),{color:C.amber});}
+ }
+ if(area.geometry||data.coord||wells.length){
+  newPage();heading("Kaart grondwaterkwaliteit");
+  para("Ligging van opgehaalde peilbuizen en onderzoeksgebied. Codes verwijzen naar de toetsingstabel en het peilbuizenoverzicht.",{size:10});
+  if(data.wellMap){mapBlock(data.wellMap);if(data.wellMap.outletIncluded===false)para("Het lozingspunt ligt buiten het kaartvenster om peilbuizen leesbaar te houden.",{size:9,color:C.muted});if(data.wellMap.omitted)para("Bij "+data.wellMap.omitted+" dicht bij elkaar gelegen punten is het label weggelaten; de locaties en volledige stoffenlijst staan in de tabel.",{size:9,color:C.muted});}
+  else fallbackMap();
+  drawLegend();if(data.gmwStatus)para(data.gmwStatus,{size:9,color:C.muted});para("SAD: uitsluitend peilbuizen uit daadwerkelijk geraadpleegde onderzoeken. GMW: monitoringputten binnen het gebied, geen automatische GAR-kwaliteitstoets. Geen hogere waarde betekent niet dat grondwater schoon is.",{size:9,color:C.muted});
+  if(wells.length){heading("Peilbuizenoverzicht");table(["Code","Peilbuis / BRO-ID","Signaal","Stoffen boven / onzeker","WGS84 (lon, lat)"],[42,130,100,148,89.28],wells.map(w=>[w.code,[w.well,w.broId].filter((v,i,a)=>v&&a.indexOf(v)===i).join(" / "),wr.LABELS[w.state],(w.substances.length?"Hoger: "+w.substances.join(", "):"")+(w.uncertainSubstances.length?(w.substances.length?" | ":"")+"Onzeker: "+w.uncertainSubstances.join(", "):"")||"–",w.xy?w.xy.map(n=>n.toFixed(6)).join(", "):"Onbekend"]),{size:8.5});}
+ }
+ if(data.trace){
+  heading("Riooltracé schoonwater (HWA)");kv("Geselecteerde leiding",data.trace.start);kv("Zoekafstand",data.trace.radius+" m");para(data.trace.status||"Geen uitslag.");if(data.trace.reason)para(data.trace.reason,{size:9,color:C.muted});para("Geregistreerde aansluit-ID's tonen een topologische verbinding, geen bewezen afvoerrichting. Hoogteligging is indicatief. Controleer feitelijke uitmonding en gemeentelijke netwerkgegevens.",{color:C.teal,bold:true});
+  if(data.traceMap){mapBlock(data.traceMap);para("Donkere lijn: geselecteerde HWA-leiding; turquoise lijn: geregistreerd verbonden traject; oranje ruit: kandidaat-uitlaat.",{size:9,color:C.muted});}
+  if(data.trace.candidates?.length){table(["Lozingsobject","Traject","Ontvangend water / omgeving","Richting"],[126,65,194,124.28],data.trace.candidates.map(c=>[(c.selected?"Geselecteerd: ":"")+c.name+" / "+c.dataset,Math.round(c.length)+" m",c.water,c.direction]),{size:8.5});}
+  else if(data.trace.nearby?.length){para("Nabije objecten, zonder aangetoonde netwerkverbinding:",{bold:true,color:C.amber});table(["Lozingsobject","Afstand","Water / omgeving"],[150,75,284.28],data.trace.nearby.map(c=>[c.name,Math.round(c.straight)+" m",c.water]));}
+ }
  heading("Resultaten en aandachtspunten");
  for(const r of data.result||[]){para(r.title,{bold:true,size:10,after:2});para(r.text);}
  if((data.ruleTable||[]).length){heading("Grenswaarden volgens gekozen HHNK-watercategorie");for(const [a,b] of data.ruleTable)kv(a,b);}
@@ -57,7 +95,7 @@ function createPdf(data){
   for(const st of area.studies)para(st.id+"  |  "+(st.date||"datum onbekend")+"  |  "+st.state+"  |  "+(st.name||""),{size:9,leading:12,after:2});
  }
  if(rows.length){
-  newPage();heading("Bijlage – historische analyseresultaten");para("Alle opgehaalde grondwatermetingen, ongeacht het zoekfilter in de viewer. Kolommen gemarkeerd met * horen bij de gekozen route of streefwaarde-instelling. Overige waarden zijn uitsluitend ter vergelijking.",{size:9,color:C.muted});
+  heading("Bijlage – historische analyseresultaten");para("Alle opgehaalde grondwatermetingen, ongeacht het zoekfilter in de viewer. Kolommen gemarkeerd met * horen bij de gekozen route of streefwaarde-instelling. Overige waarden zijn uitsluitend ter vergelijking.",{size:9,color:C.muted});
   const sorted=rows.slice().sort((a,b)=>{const rank=r=>ref?.severity(ref.evaluate(r,ctx))==="above"?0:ref?.severity(ref.evaluate(r,ctx))==="uncertain"?1:2;return rank(a)-rank(b)||String(b.date).localeCompare(String(a.date))||String(a.substance).localeCompare(String(b.substance))});
   for(const r of sorted){
    const e=ref?.evaluate(r,ctx),signal=e&&ref.severity(e),val=(r.limit==="LT"?"< ":r.limit==="GT"?"> ":r.limit?r.limit+" ":"")+(r.value||"Geen waarde")+" "+(r.unit||"");
@@ -81,13 +119,15 @@ function createPdf(data){
  para("Dit rapport is een ondersteunende interne raadpleeghulp, geen definitief besluit of waterkwaliteitsverklaring. Controleer geldende regels, maatwerk, representativiteit en actuele kwaliteit.",{bold:true,color:C.teal});
  if(p.length)pages.push(p);
  const objects=[null,"<< /Type /Catalog /Pages 2 0 R >>",null,"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>","<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"];
+ const imageIds=images.map(im=>{const id=objects.length,stream=im.hex+">";objects.push("<< /Type /XObject /Subtype /Image /Width "+im.width+" /Height "+im.height+" /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCIIHexDecode /DCTDecode] /Length "+stream.length+" >>\nstream\n"+stream+"\nendstream");return id;});
+ const xobjects=imageIds.map((id,i)=>"/Im"+(i+1)+" "+id+" 0 R").join(" ");
  const ids=[];
- pages.forEach((page,i)=>{p=page;line(M,H-42,R,H-42);text(M,H-25,"Lozingenviewer OD NHN  |  "+String(data.date||""),8,false,C.muted);text(R-66,H-25,"Pagina "+(i+1)+" / "+pages.length,8,false,C.muted);const stream=p.join("\n")+"\n";const id=objects.length;ids.push(id);objects.push("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 "+W+" "+H+"] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents "+(id+1)+" 0 R >>");objects.push("<< /Length "+stream.length+" >>\nstream\n"+stream+"endstream");});
+ pages.forEach((page,i)=>{p=page;line(M,H-42,R,H-42);text(M,H-25,"Lozingenviewer OD NHN  |  "+String(data.date||""),8,false,C.muted);text(R-66,H-25,"Pagina "+(i+1)+" / "+pages.length,8,false,C.muted);const stream=p.join("\n")+"\n";const id=objects.length;ids.push(id);objects.push("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 "+W+" "+H+"] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << "+xobjects+" >> >> /Contents "+(id+1)+" 0 R >>");objects.push("<< /Length "+stream.length+" >>\nstream\n"+stream+"endstream");});
  objects[2]="<< /Type /Pages /Count "+ids.length+" /Kids ["+ids.map(i=>i+" 0 R").join(" ")+"] >>";
  let output="%PDF-1.4\n",offsets=[0];for(let i=1;i<objects.length;i++){offsets[i]=output.length;output+=i+" 0 obj\n"+objects[i]+"\nendobj\n";}
  const start=output.length;output+="xref\n0 "+objects.length+"\n0000000000 65535 f \n"+offsets.slice(1).map(n=>String(n).padStart(10,"0")+" 00000 n \n").join("")+"trailer\n<< /Size "+objects.length+" /Root 1 0 R >>\nstartxref\n"+start+"\n%%EOF\n";
  return new TextEncoder().encode(output);
 }
 window.makeLozingPdf=createPdf;
-window.DownloadLozingReport=function(data){const status=document.getElementById("reportStatus");try{const bytes=createPdf(data),blob=new Blob([bytes],{type:"application/pdf"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="Lozingscheck_ODNHN_"+new Date().toISOString().slice(0,10)+(data.project?"_"+data.project.replace(/[^\w-]/g,"_").slice(0,60):"")+".pdf";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);status.textContent=data.area?.complete?"Rapport gegenereerd.":"Rapport gegenereerd; controleer de onvolledige bronraadpleging.";}catch(err){console.error(err);status.textContent="Rapport kon niet worden gemaakt. Gebruik de afdrukweergave.";}};
+window.DownloadLozingReport=async function(data){const status=document.getElementById("reportStatus"),button=document.getElementById("reportDownload");if(button)button.disabled=true;if(status)status.textContent="Rapport en kaart opbouwen…";try{if(window.ReportMaps)try{await window.ReportMaps.prepare(data);}catch(e){console.warn("Kaartvoorbereiding onvolledig",e);}const bytes=createPdf(data),blob=new Blob([bytes],{type:"application/pdf"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="Lozingscheck_ODNHN_"+new Date().toISOString().slice(0,10)+(data.project?"_"+data.project.replace(/[^\w-]/g,"_").slice(0,60):"")+".pdf";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);if(status)status.textContent=data.area?.complete?"Rapport gegenereerd.":"Rapport gegenereerd; controleer de onvolledige bronraadpleging.";}catch(err){console.error(err);if(status)status.textContent="Rapport kon niet worden gemaakt. Gebruik de afdrukweergave.";}finally{if(button)button.disabled=false;}};
 })();
