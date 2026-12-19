@@ -19,7 +19,8 @@ function createPdf(data){
  function newPage(){if(p.length)pages.push(p);p=[];rect(0,0,W,77,C.white);rect(0,72,W,5,C.green);if(data.logo)drawImage(data.logo,M,17,118,118*data.logo.height/data.logo.width);else{text(M,27,"Omgevingsdienst",11,true,C.teal);text(M,42,"Noord-Holland Noord",10,false,C.teal);}line(176,17,176,58,C.line);text(190,36,"Lozingscheck",19,true,C.teal);text(190,52,"Interne raadpleeghulp",9,false,C.muted);y=103;}
  function need(h){if(y+h>H-53)newPage()}
  function heading(s){need(35);y+=5;text(M,y,s,13,true,C.teal);y+=11;line(M,y,R,y);y+=15;}
- function para(s,{size=10,bold=false,color=C.ink,x=M,max=R-M,leading=14,after=7}={}){for(const t of wrap(s,size,max)){need(leading);text(x,y,t,size,bold,color);y+=leading;}y+=after;}
+ function subheading(s){need(29);y+=4;text(M,y,s,11,true,C.teal);y+=17;}
+ function para(s,{size=10,bold=false,color=C.ink,x=M,max=R-M,leading=14,after=7}={}){const lines=wrap(s,size,max);if(lines.length*leading+after<=H-160)need(lines.length*leading+after);for(const t of lines){need(leading);text(x,y,t,size,bold,color);y+=leading;}y+=after;}
  function kv(k,v){const l=wrap(v||"Onbekend",10,R-M-137);need(Math.max(19,l.length*13+6));text(M,y,k,9,true,C.muted);for(let i=0;i<l.length;i++)text(M+137,y+i*13,l[i],10,false);y+=Math.max(19,l.length*13+6);}
  function banner(s){const lines=wrap(s,10,R-M-24);need(lines.length*14+25);rect(M,y-13,R-M,lines.length*14+15,C.soft,C.line);lines.forEach((v,i)=>text(M+12,y+i*14,v,10,true,C.teal));y+=lines.length*14+14;}
  function table(headers,widths,items,{color=C.teal,size=8.5}={}){
@@ -48,24 +49,24 @@ function createPdf(data){
   for(const poly of polys){let parts=[];for(const ring of poly){if(!ring.length)continue;parts.push(ring.map(project).map((q,i)=>num(q[0])+" "+num(H-q[1])+(i?" l":" m")).join(" ")+" h");}p.push(rgb([.86,.94,.76])+" rg "+rgb([.30,.53,.15])+" RG 1.1 w "+parts.join(" ")+" B*");}
   if(data.coord){const q=project(data.coord);if(q[0]>M+10&&q[0]<R-10&&q[1]>top+10&&q[1]<top+hh-10)circle(q[0],q[1],4,C.teal);}
   const used=[];for(const w of wells.slice().sort((a,b)=>a.state==="above"?-1:b.state==="above"?1:0)){if(!w.xy)continue;const q=project(w.xy);circle(q[0],q[1],4,colors[w.state]);if(!used.some(v=>Math.hypot(v[0]-q[0],v[1]-q[1])<24)&&q[0]+28<R&&q[1]>top+14){text(q[0]+5,q[1]-4,w.code,7,true,colors[w.state]);used.push(q);}}
-  text(R-23,top+16,"N",9,true,C.teal);line(R-21,top+30,R-21,top+18,C.teal);y=top+hh+13;para("Schematische kaart zonder achtergrond (bron niet beschikbaar); alle locaties met coördinaten zijn opgenomen. Bij dicht bij elkaar gelegen punten kan een code overlappen of ontbreken. Zie de peilbuistabel.",{size:8,color:C.muted,leading:11,after:5});
+  text(R-23,top+16,"N",9,true,C.teal);line(R-21,top+30,R-21,top+18,C.teal);y=top+hh+13;para("Schematische kaart zonder achtergrond (bron niet beschikbaar); alle locaties met coördinaten zijn opgenomen. Bij dicht bij elkaar gelegen punten kan een code overlappen of ontbreken. Zie Bijlage 2 – Peilbuizenoverzicht.",{size:8,color:C.muted,leading:11,after:5});
  }
 
  newPage();text(M,y,"Rapport locatie en grondwaterkwaliteit",15,true,C.ink);y+=23;kv("Datum / tijd",data.date);if(data.project)kv("Zaaknummer / project",data.project);
- heading("Uitgangspunten");
+ subheading("Uitgangspunten");
  kv("Activiteit",data.activity);kv("Lozingsroute",data.route);if(ctx.act==="ont")kv("Type drainage",data.drainage);
  kv("Debiet",data.flow!==""?data.flow+" m³/u":"Onbekend");kv("Duur",data.hours!==""?data.hours+" uur":"Onbekend");if(data.flow!==""&&data.hours!==""&&Number.isFinite(+data.flow*+data.hours)&&+data.flow>=0&&+data.hours>=0)kv("Totaal volume",new Intl.NumberFormat("nl-NL",{maximumFractionDigits:2}).format(+data.flow*+data.hours)+" m³");
  kv("Streefwaarden",data.depth);
- heading("Locatie en onderzoeksgebied");
+ subheading("Locatie en onderzoeksgebied");
  if(data.workLocation)kv("Zoeklocatie (indicatief)",data.workLocation);
  kv("Lozingspunt",data.coord?data.coord[1].toFixed(6)+", "+data.coord[0].toFixed(6)+" (WGS84)":"Niet opgegeven in de aanvraag / niet vastgesteld");
  for(const [k,v] of data.locations||[])kv(k,v);
  kv("Onderzoeksgebied",area.label);if(area.size!=null)kv("Oppervlakte",Math.round(area.size).toLocaleString("nl-NL")+" m² (indicatief)");
- heading("Samenvatting grondwaterkwaliteit");
+ subheading("Samenvatting grondwaterkwaliteit");
  const categories=[
-  {label:"Streefwaarde",title:"Overschrijding van streefwaarde",keys:["ondiep","diep","algemeen"],note:"Gekozen algemene, ondiepe en/of diepe streefwaarden."},
   {label:"Emissiegrenswaarde",title:"Overschrijding van emissiegrenswaarde",keys:["bodem","riool","official"],note:"Routegebonden waarden uit de toetswaardentabel en, bij oppervlaktewater, de toepasselijke HHNK-tabel. Controleer juridische toepasselijkheid."},
-  {label:"HHNK-advies",title:"Overschrijding van HHNK-advies",keys:["hhnk"],note:ctx.route==="hem"?"HHNK-advieswaarden voor schoonwaterriool (Excel).":ctx.route==="opp"?"HHNK-advieswaarden ter vergelijking bij oppervlaktewater.":ctx.route==="unknown"?"Indicatief; lozingsroute nog niet vastgesteld.":"Niet geselecteerd voor deze lozingsroute."}
+  {label:"HHNK-advies",title:"Overschrijding van HHNK-advies",keys:["hhnk"],note:ctx.route==="hem"?"HHNK-advieswaarden voor schoonwaterriool (Excel).":ctx.route==="opp"?"HHNK-advieswaarden ter vergelijking bij oppervlaktewater.":ctx.route==="unknown"?"Indicatief; lozingsroute nog niet vastgesteld.":"Niet geselecteerd voor deze lozingsroute."},
+  {label:"Streefwaarde",title:"Overschrijding van streefwaarde",keys:["ondiep","diep","algemeen"],note:"Gekozen algemene, ondiepe en/of diepe streefwaarden."}
  ];
  const groupRows=cats=>over.filter(v=>cats.keys.includes(v.key));
  const assessed=rows.flatMap(r=>wr?.checks(r,ctx)||[]);
@@ -74,7 +75,7 @@ function createPdf(data){
   ["Peilbuizen met meetgegevens",String(wells.filter(w=>w.count>0).length),"SAD"],
   ...categories.map(g=>{const v=groupRows(g),tests=assessed.filter(t=>g.keys.includes(t.key)),comparable=tests.filter(t=>["above","below","censored","uncertain","limit_high"].includes(t.state)).length;return [g.label,comparable?String(v.length):"–",comparable?new Set(v.map(x=>x.well)).size+" peilbuizen met overschrijding · "+new Set(v.map(x=>x.substance)).size+" stoffen":"Geen vergelijkbare waarden voor deze selectie"];})
  ],{size:9});
- if(area.studyStats?.excluded)para(area.studyStats.excluded+" relevant(e) onderzoek(en) door gebruiker uitgesloten; zie onderzoeksselectie.",{size:9,color:C.muted});
+ if(area.studyStats?.excluded)para(area.studyStats.excluded+" relevant(e) onderzoek(en) door gebruiker uitgesloten; zie Bijlage 1.",{size:9,color:C.muted});
  para("Aantallen betreffen vergelijkingen, niet unieke metingen. Historische grondwateranalyses zijn geen toetsingsmonsters van het te lozen water. Streefwaarden en advieswaarden zijn geen emissiegrenswaarden.",{size:9,color:C.muted});
  if(wr){
   const widths=[91,81,66,74,108,89.28],headers=["Peilbuis / code","Stof","Meetwaarde","Toetswaarde","Referentie","Datum / monster"];
@@ -87,17 +88,34 @@ function createPdf(data){
  }
  if(area.geometry||data.coord||wells.length){
   newPage();heading("Kaart grondwaterkwaliteit");
-  para("Ligging van opgehaalde peilbuizen en onderzoeksgebied. Codes verwijzen naar de toetsingstabel en het peilbuizenoverzicht.",{size:10});
+  para("Ligging van opgehaalde peilbuizen en onderzoeksgebied. Codes verwijzen naar de toetsingstabel en Bijlage 2 – Peilbuizenoverzicht.",{size:10});
   if(data.wellMap){mapBlock(data.wellMap);if(data.wellMap.outletIncluded===false)para("Het lozingspunt ligt buiten het kaartvenster om peilbuizen leesbaar te houden.",{size:9,color:C.muted});if(data.wellMap.omitted)para("Bij "+data.wellMap.omitted+" dicht bij elkaar gelegen punten is het label weggelaten; de locaties en volledige stoffenlijst staan in de tabel.",{size:9,color:C.muted});}
   else fallbackMap();
   drawLegend();if(data.gmwStatus)para(data.gmwStatus,{size:9,color:C.muted});para("SAD: uitsluitend peilbuizen uit daadwerkelijk geraadpleegde onderzoeken. GMW: monitoringputten binnen het gebied, geen automatische GAR-kwaliteitstoets. Geen hogere waarde betekent niet dat grondwater schoon is.",{size:9,color:C.muted});
-  if(wells.length){heading("Peilbuizenoverzicht");table(["Code","Peilbuis / BRO-ID","Signaal","Stoffen / signalen","WGS84 (lon, lat)"],[42,130,100,148,89.28],wells.map(w=>[w.code,[w.well,w.broId].filter((v,i,a)=>v&&a.indexOf(v)===i).join(" / "),wr.LABELS[w.state],(w.substances.length?"Hoger: "+w.substances.join(", "):"")+(w.uncertainSubstances.length?(w.substances.length?" | ":"")+"Onzeker: "+w.uncertainSubstances.join(", "):"")+(w.limitHighSubstances?.length?((w.substances.length||w.uncertainSubstances.length)?" | ":"")+"Niet aangetoond, RG te hoog: "+w.limitHighSubstances.join(", "):"")||"–",w.xy?w.xy.map(n=>n.toFixed(6)).join(", "):"Onbekend"]),{size:8.5});}
+
+ }
+ else {heading("Kaart grondwaterkwaliteit");para("Geen kaart beschikbaar: er is geen locatie of peilbuis met coördinaten geselecteerd.",{size:9,color:C.muted});}
+ if(data.sewerNearby){
+  const n=data.sewerNearby;if(data.sewerMap)newPage();heading("Dichtstbijzijnde riolering");kv("Zoeklocatie",n.origin);kv("Zoekafstand",n.radius+" m");para(n.status||"");
+  para("Afstand hemelsbreed tot de geregistreerde leiding. Dit bevestigt geen aansluiting, afvoerrichting of uitmonding.",{size:9,color:C.muted});
+  if(data.sewerMap){mapBlock(data.sewerMap);para("Blauw: HWA | oker: DWA | paars: gemengd | grijs: onbekend/overig. Donkere rand: dichtstbijzijnde per stelsel. Ruit: zoeklocatie; stippellijn: zoekafstand; groene contour: onderzoeksgebied. Watervlakken: blauw = aangewezen; turquoise = niet-aangewezen (HHNK).",{size:9,color:C.muted});}
+  else if(n.point)para("Rioolkaart niet beschikbaar; raadpleeg de viewer.",{size:9,color:C.muted});
+  if(n.rows?.length)table(["Stelsel","Leiding","Afstand","Bron / dataset"],[118,145,65,181.28],n.rows.map(x=>[x.type,x.name,x.distance+" m",x.source]));else para("Geen herkenbare leiding gevonden in de geraadpleegde bronnen.");
+  if(n.autoTrace){const a=n.autoTrace;if(data.autoTraceMap)newPage();else need(100);subheading("Ontvangend oppervlaktewater (indicatief)");kv("Dichtstbijzijnde HWA",a.start);para(a.busy?"Netwerkverkenning loopt nog; maak na afronding een nieuw rapport.":a.status||"Niet vastgesteld.");if(a.candidates?.length){table(["Nr. / lozingsobject","Traject","Watercategorie / omgeving","Afvoerrichting"],[126,65,194,124.28],a.candidates.map((c,i)=>[(i+1)+". "+c.name,Math.round(c.length)+" m",c.water,c.direction]),{size:8.5});if(data.autoTraceMap){mapBlock(data.autoTraceMap);para("Turquoise lijnen: topologisch verbonden kandidaat-trajecten. Oranje genummerde ruiten: geregistreerde lozingsobjecten. Watercategorieën volgens de officiële HHNK-geometrieën.",{size:9,color:C.muted});}}para("Verbinding met de dichtstbijzijnde leiding is niet aangetoond voor deze aanvraag. Een geregistreerde uitlaat, geometrische overlap of nabijheid bewijst geen feitelijke afvoer. Geen automatische wijziging van de toepasselijke toetswaarden.",{size:9,color:C.muted});}
+
+ }
+ else {heading("Dichtstbijzijnde riolering");para(["bod","opp"].includes(ctx.route)?"Niet van toepassing bij de gekozen lozingsroute.":"Geen rioolzoekresultaat beschikbaar.",{size:9,color:C.muted});}
+ if(data.trace){
+  subheading("Riooltracé schoonwater (HWA)");kv("Geselecteerde leiding",data.trace.start);kv("Zoekafstand",data.trace.radius+" m");para(data.trace.status||"Geen uitslag.");if(data.trace.reason)para(data.trace.reason,{size:9,color:C.muted});para("Geregistreerde aansluit-ID's tonen een topologische verbinding, geen bewezen afvoerrichting. Hoogteligging is indicatief. Controleer feitelijke uitmonding en gemeentelijke netwerkgegevens.",{color:C.teal,bold:true});
+  if(data.traceMap){mapBlock(data.traceMap);para("Donkere lijn: geselecteerde HWA-leiding; turquoise lijn: geregistreerd verbonden traject; oranje ruit: kandidaat-uitlaat.",{size:9,color:C.muted});}
+  if(data.trace.candidates?.length){table(["Lozingsobject","Traject","Ontvangend water / omgeving","Richting"],[126,65,194,124.28],data.trace.candidates.map(c=>[(c.selected?"Geselecteerd: ":"")+c.name+" / "+c.dataset,Math.round(c.length)+" m",c.water,c.direction]),{size:8.5});}
+  else if(data.trace.nearby?.length){para("Nabije objecten, zonder aangetoonde netwerkverbinding:",{bold:true,color:C.amber});table(["Lozingsobject","Afstand","Water / omgeving"],[150,75,284.28],data.trace.nearby.map(c=>[c.name,Math.round(c.straight)+" m",c.water]));}
  }
  if(data.flowSituation){
   const s=data.flowSituation,F=window.FlowModel,fmt=n=>n==null?"Onbekend":Number(n).toFixed(2),label=k=>F?.LABELS[k]||"LHM WVP"+k;
   newPage();heading("Geohydrologische situatie");
   kv("Referentielocatie",s.origin);if(s.point)kv("Coördinaten",s.point.map(n=>n.toFixed(6)).join(", ")+" (WGS84 lon, lat)");
-  if(s.busy)para("Stromingsanalyse nog in uitvoering; maak na afronding een nieuw rapport.",{color:C.amber,bold:true});
+  if(s.busy){para("Stromingsanalyse nog in uitvoering; maak na afronding een nieuw rapport.",{color:C.amber,bold:true});for(const title of ["Grondwaterstand en kwel","Lokale indicatie uit BRO GLD","Kaart grondwaterstroming"]){heading(title);para("Nog in uitvoering.",{size:9,color:C.muted});}}
   else{
    para("Regionaal model: langjarig stijghoogtebeeld (2011–2018), celgrootte 250 m. Pijlen volgen de lokale afname van de gemodelleerde stijghoogte.",{size:9});
    table(["Modellaag","Stijghoogte (m NAP)","Richting","Gradiënt (m/km)"],[225,102,92,90.28],(s.model||[]).map(m=>[label(m.layer),fmt(m.head),m.angle==null?"Niet bepaald":m.compass+" ("+Math.round(m.angle)+"°)",fmt(m.gradient)]));
@@ -111,29 +129,23 @@ function createPdf(data){
     table(["Modellaag","Lokale richting / toelichting","Gradiënt","Meetperiode"],[155,205,65,84.28],(s.local.results||[]).map(a=>[label(a.layer),a.angle==null?a.reason:a.compass+" ("+Math.round(a.angle)+"°), "+a.rows.length+" peilbuizen",a.angle==null?"–":fmt(a.gradient)+" m/km",a.from?a.from+" / "+a.to:"–"]));
     for(const a of s.local.results||[])if(a.angle!=null)para(label(a.layer)+": "+a.dates+" gezamenlijke meetdagen; kruisvalidatiefout "+fmt(a.cv)+" m; grootste richtingsafwijking bij weglaten van één peilbuis "+Math.round(a.angleSpread)+"°.",{size:9});
    }else para("Geen lokale analyse beschikbaar.",{size:9});
-   if(data.flowMap){newPage();heading("Kaart grondwaterstroming");para(data.flowMap.label+" – regionaal model", {bold:true});mapBlock(data.flowMap);para("Gestreepte modellijnen: isohypsen (m NAP); pijlen: richting afnemende stijghoogte. Paarse ruiten: gebruikte BRO-peilbuizen van dit modelpakket; dikke paarse pijl: lokale BRO-indicatie indien voldoende betrouwbaar. Donkere ruit: referentielocatie; grijze stippellijn (indien zichtbaar): zoekafstand 2 km; groene contour: onderzoeksgebied. Gekleurde cirkels: SAD-peilbuizen volgens grondwaterkwaliteitskaart (filterdiepte niet per definitie gelijk).",{size:9,color:C.muted});}
+   for(const a of s.local?.results||[])if(a.rows?.length){subheading("Gebruikte BRO-peilbuizen – WVP"+a.layer);table(["GMW / filter","GLD-reeks","Mediaan (m NAP)"],[200,180,129.28],a.rows.map(r=>[r.well+" / "+r.filter,r.id,fmt(r.head)]),{size:9});}
+   if(data.flowMap){newPage();heading("Kaart grondwaterstroming");para(data.flowMap.label+" – regionaal model", {bold:true});mapBlock(data.flowMap);para("Gestreepte modellijnen: isohypsen (m NAP); pijlen: richting afnemende stijghoogte. Paarse ruiten: gebruikte BRO-peilbuizen van dit modelpakket; dikke paarse pijl: lokale BRO-indicatie indien voldoende betrouwbaar. Donkere ruit: referentielocatie; grijze stippellijn (indien zichtbaar): zoekafstand 2 km; groene contour: onderzoeksgebied. Gekleurde cirkels: SAD-peilbuizen volgens grondwaterkwaliteitskaart (filterdiepte niet per definitie gelijk).",{size:9,color:C.muted});}else{heading("Kaart grondwaterstroming");para("Geen stromingskaart beschikbaar voor de geselecteerde locatie.",{size:9,color:C.muted});}
    para("Bron: TNO-GDN Grondwaterstanden-in-Beeld / NHI-LHM (export 19-12-2026), PDOK BRO WDM en GLD, Klimaateffectatlas kwel/wegzijging. Alleen indicatief: geen lokale grondwatermodellering, stroombaan, verspreidingssnelheid of bewijs van verontreinigingstransport. Ontwatering, drainage en pompen kunnen de richting wijzigen.",{size:9,color:C.muted});
-   for(const a of s.local?.results||[])if(a.rows?.length){heading("Gebruikte BRO-peilbuizen – WVP"+a.layer);table(["GMW / filter","GLD-reeks","Mediaan (m NAP)"],[200,180,129.28],a.rows.map(r=>[r.well+" / "+r.filter,r.id,fmt(r.head)]),{size:9});}
-  }
- }
- if(data.sewerNearby){
-  const n=data.sewerNearby;if(data.sewerMap)newPage();heading("Dichtstbijzijnde riolering");kv("Zoeklocatie",n.origin);kv("Zoekafstand",n.radius+" m");para(n.status||"");
-  para("Afstand hemelsbreed tot de geregistreerde leiding. Dit bevestigt geen aansluiting, afvoerrichting of uitmonding.",{size:9,color:C.muted});
-  if(data.sewerMap){mapBlock(data.sewerMap);para("Blauw: HWA | oker: DWA | paars: gemengd | grijs: onbekend/overig. Donkere rand: dichtstbijzijnde per stelsel. Ruit: zoeklocatie; stippellijn: zoekafstand; groene contour: onderzoeksgebied. Watervlakken: blauw = aangewezen; turquoise = niet-aangewezen (HHNK).",{size:9,color:C.muted});}
-  else if(n.point)para("Rioolkaart niet beschikbaar; raadpleeg de viewer.",{size:9,color:C.muted});
-  if(n.rows?.length)table(["Stelsel","Leiding","Afstand","Bron / dataset"],[118,145,65,181.28],n.rows.map(x=>[x.type,x.name,x.distance+" m",x.source]));else para("Geen herkenbare leiding gevonden in de geraadpleegde bronnen.");
-  if(n.autoTrace){const a=n.autoTrace;if(data.autoTraceMap)newPage();else need(100);heading("Ontvangend oppervlaktewater (indicatief)");kv("Dichtstbijzijnde HWA",a.start);para(a.busy?"Netwerkverkenning loopt nog; maak na afronding een nieuw rapport.":a.status||"Niet vastgesteld.");if(a.candidates?.length){table(["Nr. / lozingsobject","Traject","Watercategorie / omgeving","Afvoerrichting"],[126,65,194,124.28],a.candidates.map((c,i)=>[(i+1)+". "+c.name,Math.round(c.length)+" m",c.water,c.direction]),{size:8.5});if(data.autoTraceMap){mapBlock(data.autoTraceMap);para("Turquoise lijnen: topologisch verbonden kandidaat-trajecten. Oranje genummerde ruiten: geregistreerde lozingsobjecten. Watercategorieën volgens de officiële HHNK-geometrieën.",{size:9,color:C.muted});}}para("Verbinding met de dichtstbijzijnde leiding is niet aangetoond voor deze aanvraag. Een geregistreerde uitlaat, geometrische overlap of nabijheid bewijst geen feitelijke afvoer. Geen automatische wijziging van de toepasselijke toetswaarden.",{size:9,color:C.muted});}
 
+  }
+ } else {
+  heading("Geohydrologische situatie");para("Geen stromingsanalyse uitgevoerd.",{size:9,color:C.muted});
+  for(const title of ["Grondwaterstand en kwel","Lokale indicatie uit BRO GLD","Kaart grondwaterstroming"]){heading(title);para("Geen gegevens beschikbaar.",{size:9,color:C.muted});}
  }
- if(data.trace){
-  heading("Riooltracé schoonwater (HWA)");kv("Geselecteerde leiding",data.trace.start);kv("Zoekafstand",data.trace.radius+" m");para(data.trace.status||"Geen uitslag.");if(data.trace.reason)para(data.trace.reason,{size:9,color:C.muted});para("Geregistreerde aansluit-ID's tonen een topologische verbinding, geen bewezen afvoerrichting. Hoogteligging is indicatief. Controleer feitelijke uitmonding en gemeentelijke netwerkgegevens.",{color:C.teal,bold:true});
-  if(data.traceMap){mapBlock(data.traceMap);para("Donkere lijn: geselecteerde HWA-leiding; turquoise lijn: geregistreerd verbonden traject; oranje ruit: kandidaat-uitlaat.",{size:9,color:C.muted});}
-  if(data.trace.candidates?.length){table(["Lozingsobject","Traject","Ontvangend water / omgeving","Richting"],[126,65,194,124.28],data.trace.candidates.map(c=>[(c.selected?"Geselecteerd: ":"")+c.name+" / "+c.dataset,Math.round(c.length)+" m",c.water,c.direction]),{size:8.5});}
-  else if(data.trace.nearby?.length){para("Nabije objecten, zonder aangetoonde netwerkverbinding:",{bold:true,color:C.amber});table(["Lozingsobject","Afstand","Water / omgeving"],[150,75,284.28],data.trace.nearby.map(c=>[c.name,Math.round(c.straight)+" m",c.water]));}
- }
- heading("Resultaten en aandachtspunten");
+ need(245);heading("Resultaten en aandachtspunten");
  for(const r of (data.result||[]).filter(r=>!/^Historische (grondwaterkwaliteit|meetwaarden)/.test(r.title))){para(r.title,{bold:true,size:10,after:2});para(r.text);}
- if((data.ruleTable||[]).length){heading("Grenswaarden volgens gekozen HHNK-watercategorie");for(const [a,b] of data.ruleTable)kv(a,b);}
+ if((data.ruleTable||[]).length){subheading("Grenswaarden volgens gekozen HHNK-watercategorie");for(const [a,b] of data.ruleTable)kv(a,b);}
+ subheading("Bronnen en verantwoording");
+ para("Toetswaarden: aangeleverd Excel-bestand, tabblad stoffen_concentraties_grondwate. Alleen eenduidig gekoppelde parameters, passende eenheden en hoedanigheden zijn numeriek vergeleken. Geen automatische berekening van ongedefinieerde somparameters.");
+ para("BRO SAD: https://publiek.broservices.nl/sq/sad/v1/  |  Kadastrale kaart: PDOK / Kadaster  |  HHNK: "+(data.law||"https://lokaleregelgeving.overheid.nl/CVDR702775"));
+ para("Dit rapport is een ondersteunende interne raadpleeghulp, geen definitief besluit of waterkwaliteitsverklaring. Controleer geldende regels, maatwerk, representativiteit en actuele kwaliteit.",{bold:true,color:C.teal});
+ newPage();heading("Bijlage 1 – Beschikbare bodemonderzoeken");
  if(area.studyStats||area.studies?.length){
   const relevant=area.studyStats?(area.studies||[]).filter(st=>st.relevant||st.unresolved):(area.studies||[]);
   const notes=[];
@@ -142,17 +154,20 @@ function createPdf(data){
   if(area.studyStats){const st=area.studyStats;notes.push([st.found+" kandidaatonderzoeken | "+st.loaded+" geraadpleegd | "+st.included+" relevant en meegenomen | "+st.excluded+" uitgesloten | "+st.irrelevant+" zonder peilbuis binnen gebied | "+st.unknown+" locatie onbekend | "+st.failed+" mislukt | "+st.pending+" nog niet geraadpleegd.",C.ink]);}
   if(area.studyStats?.irrelevant)notes.push(["Onderzoeken zonder peilbuis binnen het gebied zijn automatisch buiten de toetsing gehouden.",C.muted]);
   const notesHeight=notes.reduce((n,[v])=>n+wrap(v,9,R-M).length*14+7,0);
-  // Keep a short study table and its explanatory text together where practical.
-  if(relevant.length<=3){const rowHeight=relevant.reduce((n,st)=>n+Math.max(wrap(st.id+" / "+(st.date||"datum onbekend"),8.5,108).length,wrap(st.name||"",8.5,208).length,wrap(st.state||"",8.5,157.28).length)*11+12,0);need(38+40+(relevant.length?rowHeight+40:0)+notesHeight);}
-  heading("Beschikbare bodemonderzoeken");
   if(area.periodStart!==undefined)kv("Rapportdatum vanaf",area.periodStart||"Alle datums");
   if(area.searchState&&area.searchState!=="ready")kv("Bronraadpleging",area.searchState==="not-started"?"Niet uitgevoerd":area.searchState==="searching"?"In uitvoering":"Niet beschikbaar");
   if(relevant.length)table(["BRO-ID / rapportdatum","Onderzoek","Status"],[120,220,169.28],relevant.map(st=>[st.id+" / "+(st.date||"datum onbekend"),st.name||"",st.state]),{size:8.5});
+  if(!relevant.length)para("Geen relevante of onopgeloste bodemonderzoeken voor deze selectie.",{size:9,color:C.muted});
   if(notes.length)need(notesHeight);
   for(const [v,color] of notes)para(v,{size:9,color});
  }
+ else para("Geen bodemonderzoeken geraadpleegd of beschikbaar.",{size:9,color:C.muted});
+ if(wells.length)newPage();heading("Bijlage 2 – Peilbuizenoverzicht");
+ if(wells.length){table(["Code","Peilbuis / BRO-ID","Signaal","Stoffen / signalen","WGS84 (lon, lat)"],[42,130,100,148,89.28],wells.map(w=>[w.code,[w.well,w.broId].filter((v,i,a)=>v&&a.indexOf(v)===i).join(" / "),wr.LABELS[w.state],(w.substances.length?"Hoger: "+w.substances.join(", "):"")+(w.uncertainSubstances.length?(w.substances.length?" | ":"")+"Onzeker: "+w.uncertainSubstances.join(", "):"")+(w.limitHighSubstances?.length?((w.substances.length||w.uncertainSubstances.length)?" | ":"")+"Niet aangetoond, RG te hoog: "+w.limitHighSubstances.join(", "):"")||"–",w.xy?w.xy.map(n=>n.toFixed(6)).join(", "):"Onbekend"]),{size:8.5});}
+ else para("Geen peilbuizen beschikbaar voor deze selectie.",{size:9,color:C.muted});
+ if(rows.length)newPage();heading("Bijlage 3 – Analyseresultaten");
  if(rows.length){
-  heading("Bijlage – historische analyseresultaten");para("Alle opgehaalde grondwatermetingen, ongeacht het zoekfilter in de viewer. Kolommen gemarkeerd met * horen bij de gekozen route of streefwaarde-instelling. Overige waarden zijn uitsluitend ter vergelijking.",{size:9,color:C.muted});
+  para("Alle opgehaalde grondwatermetingen, ongeacht het zoekfilter in de viewer. Kolommen gemarkeerd met * horen bij de gekozen route of streefwaarde-instelling. Overige waarden zijn uitsluitend ter vergelijking.",{size:9,color:C.muted});
   const sorted=rows.slice().sort((a,b)=>{const rank=r=>ref?.severity(ref.evaluate(r,ctx))==="above"?0:ref?.severity(ref.evaluate(r,ctx))==="uncertain"?1:ref?.severity(ref.evaluate(r,ctx))==="limit_high"?2:3;return rank(a)-rank(b)||String(b.date).localeCompare(String(a.date))||String(a.substance).localeCompare(String(b.substance))});
   for(const r of sorted){
    const e=ref?.evaluate(r,ctx),signal=e&&ref.severity(e),val=(r.limit==="LT"?"< ":r.limit==="GT"?"> ":r.limit?r.limit+" ":"")+(r.value||"Geen waarde")+" "+(r.unit||"");
@@ -170,10 +185,7 @@ function createPdf(data){
    y+=13;
   }
  }
- heading("Bronnen en verantwoording");
- para("Toetswaarden: aangeleverd Excel-bestand, tabblad stoffen_concentraties_grondwate. Alleen eenduidig gekoppelde parameters, passende eenheden en hoedanigheden zijn numeriek vergeleken. Geen automatische berekening van ongedefinieerde somparameters.");
- para("BRO SAD: https://publiek.broservices.nl/sq/sad/v1/  |  Kadastrale kaart: PDOK / Kadaster  |  HHNK: "+(data.law||"https://lokaleregelgeving.overheid.nl/CVDR702775"));
- para("Dit rapport is een ondersteunende interne raadpleeghulp, geen definitief besluit of waterkwaliteitsverklaring. Controleer geldende regels, maatwerk, representativiteit en actuele kwaliteit.",{bold:true,color:C.teal});
+ else para("Geen historische analyseresultaten beschikbaar voor deze selectie.",{size:9,color:C.muted});
  if(p.length)pages.push(p);
  const objects=[null,"<< /Type /Catalog /Pages 2 0 R >>",null,"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>","<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"];
  const imageIds=images.map(im=>{const id=objects.length,stream=im.hex+">";objects.push("<< /Type /XObject /Subtype /Image /Width "+im.width+" /Height "+im.height+" /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCIIHexDecode /DCTDecode] /Length "+stream.length+" >>\nstream\n"+stream+"\nendstream");return id;});

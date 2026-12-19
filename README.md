@@ -360,3 +360,12 @@ Bron: https://www.pdok.nl/ogc-webservices/-/article/bro-milieuhygi%C3%ABnisch-bo
   stromingskaart in het PDF-rapport zoomt in op de onderzoekslocatie,
   met behoud van onderzoeksgebied en gebruikte BRO-meetpunten.
 - Rapport: 'Beschikbare bodemonderzoeken' en bronstatistieken onder de tabel.
+
+
+### Versie 1.4
+- Rapportstructuur: emissiegrenswaarde, HHNK-advies, streefwaarde, kaart
+  grondwaterkwaliteit, riolering, geohydrologische situatie, grondwaterstand
+  en kwel, BRO GLD, stromingskaart, resultaten/aandachtspunten. De beschikbare
+  bodemonderzoeken, het peilbuizenoverzicht en de analyseresultaten zijn
+  respectievelijk bijlagen 1, 2 en 3. De bronstatistieken blijven onder de
+  onderzoekstabel; de inleiding en samenvatting blijven behouden.
