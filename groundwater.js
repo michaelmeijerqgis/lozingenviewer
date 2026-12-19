@@ -61,6 +61,7 @@ const layers=[
  {id:"kwel",label:"Kwel en infiltratie",color:"#e5ab64",desc:"Gemodelleerde kwel en wegzijging (mm/dag).",source:"https://www.arcgis.com/home/item.html?id=43a7fdf08ffe4f02af607bb20ea07dd0",legend:"kwel-legend",tile:m=>arcTile(KWEL+"/exportImage",{renderingRule:JSON.stringify({rasterFunction:"Kwel en infiltratie huidig"})},tileOpt("gwRaster","Klimaateffectatlas / Esri Nederland"))},
  {id:"protect",label:"Grondwaterbeschermingsgebieden",color:"#5268be",desc:"PDOK / provincies. Controleer het toepasselijke gebiedstype in de officiële bron.",source:PROTECT+"?service=WMS&request=GetCapabilities",tile:m=>L.tileLayer.wms(PROTECT,{...tileOpt("gwProtect","PDOK / provincies"),layers:"AM.DrinkingWaterProtectionArea",format:"image/png",transparent:true,version:"1.1.1"})},
  ...[["GHG","Gemiddeld hoogste grondwaterstand"],["GLG","Gemiddeld laagste grondwaterstand"],["GVG","Gemiddelde voorjaarsgrondwaterstand"]].map(([key,label])=>({id:key.toLowerCase(),label:label+" (BRO "+key+")",color:"#659fc6",desc:"BRO WDM: langjarig gemodelleerde diepte in cm onder maaiveld (mediaan); geen actuele peilmeting of stijghoogte ten opzichte van NAP.",source:WDM+"?request=GetCapabilities&service=WMS",legendUrl:WDMLEGEND+"bro-grondwaterspiegeldieptemetingen-"+key+"/mediaan.png",tile:()=>L.tileLayer.wms(WDM,{...tileOpt("gwRaster","BRO WDM / PDOK"),layers:"bro-grondwaterspiegeldieptemetingen-"+key,styles:"mediaan",format:"image/png",transparent:true,version:"1.1.1"})})),
+ ...[1,2,3].map(k=>({id:"lhm"+k,label:"Stroming / isohypsen – "+window.FlowModel.LABELS[k],color:window.FlowModel.COLORS[k],desc:"Langjarig LHM-referentievlak (2011–2018), 250 m grid; gestreepte lijnen = 0,5 m NAP-isohypsen, pijlen = dalende stijghoogte (indicatief). Geen pijlen waar het pakket ontbreekt, het verhang zeer klein is of rasterburen ontbreken. Geen actuele lokale stromingsrichting.",source:"https://www.grondwatertools.nl/bekijk-grondwaterstanden/toelichting/",model:true,tile:()=>window.FlowModel.makeLayer(k)})),
  {id:"gmw",label:"Peilbuizen (BRO GMW)",color:"#136e9e",collection:"gm_gmw",zoom:11,desc:"Peilbuislocaties; zoom in en klik voor kenmerken en filtergegevens.",source:PDOK+"gm_gmw"},
  {id:"gld",label:"Grondwaterstanden (BRO GLD)",color:"#318451",collection:"gm_gld",zoom:12,desc:"Grondwaterstandonderzoeken, met meetperiode, filters en bronmeetseries.",source:PDOK+"gm_gld"},
  {id:"gar",label:"Grondwaterkwaliteit (BRO GAR)",color:"#8b42a2",collection:"gm_gar",zoom:12,desc:"Onderzoeken; klik op een punt en open een onderzoek voor veld- en labanalyseresultaten, waaronder chloride indien gemeten.",source:PDOK+"gm_gar"},
@@ -87,7 +88,7 @@ function init(m){
   const legend=el("div","gw-legend");detail.append(legend);
   const source=el("div","caption");source.innerHTML=link(d.source,"Bron / metadata");detail.append(source);outer.append(detail);box.append(outer);
   const group=d.tile?d.tile(m):L.layerGroup();const state=states[d.id]={d,cb,detail,status,legend,group,loadedLegend:false,controller:null,seq:0};
-  if(d.tile){
+  if(d.model){group.on("modelload",()=>{status.textContent="Modelkaart geladen.";});group.on("modelerror",()=>{status.textContent="Modelkaart niet geladen; probeer opnieuw.";});}else if(d.tile){
    group.on("tileerror",()=>{if(cb.checked)status.textContent="Een of meer kaarttegels niet beschikbaar.";});
    group.on("loading",()=>{status.textContent="Kaart laden…";});
    let loaded=false;group.on("tileload",()=>{loaded=true;if(status.textContent==="Kaart laden…")status.textContent="";});
@@ -97,28 +98,10 @@ function init(m){
    detail.hidden=!cb.checked;
    if(!cb.checked){state.seq++;state.controller?.abort();map.removeLayer(group);if(!d.tile)group.clearLayers();return;}
    if(!state.loadedLegend){state.loadedLegend=true;makeLegend(d,legend);}
-   group.addTo(map);
+   if(d.model)status.textContent="Modelkaart laden…";group.addTo(map);
    if(!d.tile)loadPoints(state);
   };
  }
- // TNO levert isohypsen per gekozen pakket en periode; geen automatische
- // afleiding uit grondwaterspiegeldiepte of onvergelijkbare losse peilbuizen.
- const flow=el("details","gw-flow-source"),summary=el("summary","","Grondwaterstroming / isohypsen");
- flow.append(summary,el("p","caption","Isohypsen geven een indicatie van horizontale stroming per watervoerend pakket. Maak een kaart in Grondwaterstanden-in-Beeld, exporteer deze en zet de lijnen zo nodig in QGIS om naar GeoJSON (EPSG:4326)."));
- const source=el("div","caption");source.innerHTML=link("https://www.grondwatertools.nl/gwsinbeeld","Open Grondwaterstanden-in-Beeld (TNO/GDN)");flow.append(source);
- const field=el("input");field.type="text";field.placeholder="Watervoerend pakket en jaar";field.setAttribute("aria-label","Watervoerend pakket en jaar van de isohypsen");field.style.width="100%";
- const input=el("input");input.type="file";input.accept=".json,.geojson";input.setAttribute("aria-label","Importeer isohypsen als GeoJSON WGS84");input.style.maxWidth="100%";
- const status=el("p","caption","Geen isohypsen geïmporteerd."),clear=el("button","secondary wide","Wis isohypsen");clear.type="button";const imported=L.layerGroup().addTo(map);
- flow.append(field,input,status,clear);box.after(flow);
- clear.onclick=()=>{imported.clearLayers();input.value="";status.textContent="Geen isohypsen geïmporteerd.";};
- input.onchange=async()=>{const f=input.files?.[0];if(!f)return;const meta=field.value.trim();if(!meta){status.textContent="Vul eerst het watervoerend pakket en jaar in.";input.value="";return;}try{
-  if(f.size>20*1024*1024)throw Error("Bestand groter dan 20 MB");const fc=JSON.parse(await f.text());if(fc.type!=="FeatureCollection"||!Array.isArray(fc.features))throw Error("Kies een GeoJSON FeatureCollection");
-  const valid=q=>Array.isArray(q)&&Number.isFinite(q[0])&&Number.isFinite(q[1])&&q[0]>=2&&q[0]<=9&&q[1]>=50&&q[1]<=56;
-  const features=fc.features.filter(x=>{const g=x.geometry,ls=g?.type==="LineString"?[g.coordinates]:g?.type==="MultiLineString"?g.coordinates:[];return ls.length&&ls.every(l=>l.length>1&&l.every(valid));});
-  if(!features.length||features.length!==fc.features.length)throw Error("Alle objecten moeten lijnen in WGS84 (EPSG:4326, Nederland) zijn.");
-  const layer=L.geoJSON({type:"FeatureCollection",features},{pane:"gwProtect",style:{color:"#9d2388",weight:2.5,opacity:.9},onEachFeature:(f,l)=>{const a=f.properties||{},labels=Object.entries(a).slice(0,12).map(([k,v])=>kv(k,String(v))).join("");l.bindPopup("<strong>Geïmporteerde isohypse</strong>"+kv("Pakket / jaar",meta)+labels);}});
-  imported.clearLayers();layer.addTo(imported);map.fitBounds(layer.getBounds(),{padding:[25,25],maxZoom:17});status.textContent=features.length+" isohypsen · "+meta+" · lokaal bestand; controleer herkomst, stijghoogte en peildatum.";
- }catch(e){status.textContent="Import mislukt: "+e.message;}finally{input.value="";}};
  map.on("moveend",()=>{clearTimeout(timer);timer=setTimeout(()=>{for(const s of Object.values(states))if(s.cb.checked&&s.d.collection)loadPoints(s);},250);});
 }
 async function loadPoints(s){

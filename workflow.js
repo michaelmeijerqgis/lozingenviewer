@@ -91,6 +91,7 @@ function renderSummary(s){
   if(route()==="hem")water=candidate?"Mogelijke uitmonding · controleer tracé":"Uitmonding niet vastgesteld";
   row(body,"Oppervlaktewater",water+(loc.outlet?"":" · kaart bekijken"),openSurface);
  }
+ if(window.FlowCheck){const f=window.FlowCheck.report();row(body,"Grondwaterstroming",f?.busy?"Bronnen ophalen…":f?"Geohydrologische situatie bekijken":"Nog niet beoordeeld",()=>{const p=$("flowPanel");if(p){p.open=true;p.scrollIntoView({block:"nearest"});}});}
  row(body,"Grondwaterbescherming","Kaartcontrole (niet automatisch getoetst)",openProtection);
  if(needsSewer()){const n=window.SewerNearby?.report();row(body,"Riolering",n?.busy?"Bronnen ophalen":n?.rows?.length?fmt(n.rows.length)+" stelseltypen gevonden":n?"Geen herkenbare leiding gevonden":"Niet opgehaald",()=>showTab("sewer"));}
  root.append(table);

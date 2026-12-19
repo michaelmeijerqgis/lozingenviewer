@@ -122,12 +122,12 @@ function resetData(){
 }
 function setArea(g,label){
  const error=validScope(g);if(error){$("areaStatus").textContent=error;return false;}
- window.SewerNearby?.clear();window.clearSewerTrace?.();area={geometry:g,label};areaLayer.clearLayers();L.geoJSON(g,{pane:"researchArea",interactive:false,style:{color:"#087c85",weight:3,fillColor:"#4fb8ba",fillOpacity:.13,dashArray:"6 4"}}).addTo(areaLayer);
+ window.FlowCheck?.clear();window.SewerNearby?.clear();window.clearSewerTrace?.();area={geometry:g,label};areaLayer.clearLayers();L.geoJSON(g,{pane:"researchArea",interactive:false,style:{color:"#087c85",weight:3,fillColor:"#4fb8ba",fillOpacity:.13,dashArray:"6 4"}}).addTo(areaLayer);
  resetData();$("areaInfo").textContent=label+" · ca. "+nat(Math.round(areaM2(g)))+" m²";$("areaInfo").className="area-selected";$("areaClear").disabled=false;$("analysisSearch").disabled=false;
  const b=bounds(g);map.fitBounds?.([[b[1],b[0]],[b[3],b[2]]],{padding:[35,35],maxZoom:19});
  return true;
 }
-function clearArea(){endMode();window.SewerNearby?.clear();window.clearSewerTrace?.();area=null;areaLayer.clearLayers();resetData();$("areaInfo").className="empty";$("areaInfo").textContent="Nog geen onderzoeksgebied geselecteerd.";$("areaClear").disabled=true;$("analysisSearch").disabled=false;$("areaStatus").textContent="";}
+function clearArea(){endMode();window.FlowCheck?.clear();window.SewerNearby?.clear();window.clearSewerTrace?.();area=null;areaLayer.clearLayers();resetData();$("areaInfo").className="empty";$("areaInfo").textContent="Nog geen onderzoeksgebied geselecteerd.";$("areaClear").disabled=true;$("analysisSearch").disabled=false;$("areaStatus").textContent="";}
 function setHint(t){$("mapHint").textContent=t;}
 function endMode(){modeVersion++;mode=null;vertices=[];preview.clearLayers();if(map.hasLayer(parcelLayer))map.removeLayer(parcelLayer);map.doubleClickZoom.enable();
  $("areaFinish").hidden=true;$("areaUndo").hidden=true;$("areaCancel").hidden=true;$("areaDraw").classList.remove("active");$("areaParcel").classList.remove("active");$("outletMode").classList.remove("active");$("analysisSearch").disabled=busy;setHint("Kies een selectieknop of verken de kaart.");}
@@ -196,7 +196,7 @@ function statusText(){if(searchState==="not-started")return "Nog geen SAD-onderz
 }
 async function searchStudies(){
  if(mode||busy)return;
- callbacks.checkSewer?.();
+ callbacks.checkFlow?.();callbacks.checkSewer?.();
  if(!area){$("analysisStatus").textContent="Locatie en lozingsregels beoordeeld. Kies een onderzoeksgebied voor historische SAD-meetwaarden.";callbacks.changed();return;}
  // Behoud bewuste uitsluitingen en opgehaalde onderzoeken bij herhaalde toetsing.
  if(searchState==="ready"){if(needsLoad())await loadStudies();else{rebuildIncluded();$("analysisStatus").textContent=statusText();callbacks.changed();}return;}

@@ -93,6 +93,29 @@ function createPdf(data){
   drawLegend();if(data.gmwStatus)para(data.gmwStatus,{size:9,color:C.muted});para("SAD: uitsluitend peilbuizen uit daadwerkelijk geraadpleegde onderzoeken. GMW: monitoringputten binnen het gebied, geen automatische GAR-kwaliteitstoets. Geen hogere waarde betekent niet dat grondwater schoon is.",{size:9,color:C.muted});
   if(wells.length){heading("Peilbuizenoverzicht");table(["Code","Peilbuis / BRO-ID","Signaal","Stoffen / signalen","WGS84 (lon, lat)"],[42,130,100,148,89.28],wells.map(w=>[w.code,[w.well,w.broId].filter((v,i,a)=>v&&a.indexOf(v)===i).join(" / "),wr.LABELS[w.state],(w.substances.length?"Hoger: "+w.substances.join(", "):"")+(w.uncertainSubstances.length?(w.substances.length?" | ":"")+"Onzeker: "+w.uncertainSubstances.join(", "):"")+(w.limitHighSubstances?.length?((w.substances.length||w.uncertainSubstances.length)?" | ":"")+"Niet aangetoond, RG te hoog: "+w.limitHighSubstances.join(", "):"")||"–",w.xy?w.xy.map(n=>n.toFixed(6)).join(", "):"Onbekend"]),{size:8.5});}
  }
+ if(data.flowSituation){
+  const s=data.flowSituation,F=window.FlowModel,fmt=n=>n==null?"Onbekend":Number(n).toFixed(2),label=k=>F?.LABELS[k]||"LHM WVP"+k;
+  newPage();heading("Geohydrologische situatie");
+  kv("Referentielocatie",s.origin);if(s.point)kv("Coördinaten",s.point.map(n=>n.toFixed(6)).join(", ")+" (WGS84 lon, lat)");
+  if(s.busy)para("Stromingsanalyse nog in uitvoering; maak na afronding een nieuw rapport.",{color:C.amber,bold:true});
+  else{
+   para("Regionaal model: langjarig stijghoogtebeeld (2011–2018), celgrootte 250 m. Pijlen volgen de lokale afname van de gemodelleerde stijghoogte.",{size:9});
+   table(["Modellaag","Stijghoogte (m NAP)","Richting","Gradiënt (m/km)"],[225,102,92,90.28],(s.model||[]).map(m=>[label(m.layer),fmt(m.head),m.angle==null?"Niet bepaald":m.compass+" ("+Math.round(m.angle)+"°)",fmt(m.gradient)]));
+   para("WVP1 ontbreekt op veel locaties door de opbouw van de regionale modellagen. Een modelpakket is niet altijd gelijk aan het lokale freatische systeem.",{size:9,color:C.muted});
+   heading("Grondwaterstand en kwel");
+   table(["Kenmerk","Bronwaarde"],[260,249.28],[...["GHG","GLG","GVG"].map(k=>[k+" (BRO WDM, modelmediaan)",s.wdm?.[k]==null?"Onbekend":s.wdm[k]+" cm-mv"]),["Kwel / wegzijging (kaartwaarde)",s.kwel==null?"Onbekend":fmt(s.kwel)+" mm/dag (zie bronlegenda)"]]);
+   heading("Lokale indicatie uit BRO GLD");
+   if(s.local?.error)para(s.local.error,{size:9,color:C.muted});
+   else if(s.local){
+    para("Binnen 2 km: "+s.local.loaded+" bruikbare reeksen uit "+s.local.selected+" geselecteerde reeksen. Zoekperiode "+s.local.from+" tot "+s.local.to+"."+(s.local.partial?" De raadpleging is begrensd of gedeeltelijk.":""),{size:9});
+    table(["Modellaag","Lokale richting / toelichting","Gradiënt","Meetperiode"],[155,205,65,84.28],(s.local.results||[]).map(a=>[label(a.layer),a.angle==null?a.reason:a.compass+" ("+Math.round(a.angle)+"°), "+a.rows.length+" peilbuizen",a.angle==null?"–":fmt(a.gradient)+" m/km",a.from?a.from+" / "+a.to:"–"]));
+    for(const a of s.local.results||[])if(a.angle!=null)para(label(a.layer)+": "+a.dates+" gezamenlijke meetdagen; kruisvalidatiefout "+fmt(a.cv)+" m; grootste richtingsafwijking bij weglaten van één peilbuis "+Math.round(a.angleSpread)+"°.",{size:9});
+   }else para("Geen lokale analyse beschikbaar.",{size:9});
+   if(data.flowMap){newPage();heading("Kaart grondwaterstroming");para(data.flowMap.label+" – regionaal model", {bold:true});mapBlock(data.flowMap);para("Gestreepte modellijnen: isohypsen (m NAP); pijlen: richting afnemende stijghoogte. Paarse ruiten: gebruikte BRO-peilbuizen van dit modelpakket; dikke paarse pijl: lokale BRO-indicatie indien voldoende betrouwbaar. Donkere ruit: referentielocatie; grijze cirkel: zoekafstand 2 km; groene contour: onderzoeksgebied. Gekleurde cirkels: SAD-peilbuizen volgens grondwaterkwaliteitskaart (filterdiepte niet per definitie gelijk).",{size:9,color:C.muted});}
+   para("Bron: TNO-GDN Grondwaterstanden-in-Beeld / NHI-LHM (export 19-12-2026), PDOK BRO WDM en GLD, Klimaateffectatlas kwel/wegzijging. Alleen indicatief: geen lokale grondwatermodellering, stroombaan, verspreidingssnelheid of bewijs van verontreinigingstransport. Ontwatering, drainage en pompen kunnen de richting wijzigen.",{size:9,color:C.muted});
+   for(const a of s.local?.results||[])if(a.rows?.length){heading("Gebruikte BRO-peilbuizen – WVP"+a.layer);table(["GMW / filter","GLD-reeks","Mediaan (m NAP)"],[200,180,129.28],a.rows.map(r=>[r.well+" / "+r.filter,r.id,fmt(r.head)]),{size:9});}
+  }
+ }
  if(data.sewerNearby){
   const n=data.sewerNearby;if(data.sewerMap)newPage();heading("Dichtstbijzijnde riolering");kv("Zoeklocatie",n.origin);kv("Zoekafstand",n.radius+" m");para(n.status||"");
   para("Afstand hemelsbreed tot de geregistreerde leiding. Dit bevestigt geen aansluiting, afvoerrichting of uitmonding.",{size:9,color:C.muted});

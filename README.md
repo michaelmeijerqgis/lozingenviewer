@@ -327,3 +327,26 @@ Bron: https://www.pdok.nl/ogc-webservices/-/article/bro-milieuhygi%C3%ABnisch-bo
   WGS84; pakket/jaar verplicht). Geen automatische stromingsrichting uit
   WDM of afzonderlijke metingen; geen automatische rapporttoetsing.
 - Losse sessiekaartlaag voor geraadpleegde GAR-chloridemetingen verwijderd; chloridewaarden blijven zichtbaar in de GAR-onderzoeken.
+
+
+### Versie 1.2 – automatische geohydrologische situatie
+
+- Vervangt de handmatige import van isohypsen door drie regionale LHM-kaartlagen,
+  afgeleid van de openbare TNO-GDN Grondwaterstanden-in-Beeld export (19 december
+  2026), langjarig referentievlak 2011–2018, 250 m raster. Isohypsen om de 0,5 m
+  en pijlen volgens negatieve stijghoogtegradiënt; modelcellen met een pakketdikte
+  kleiner dan 0,25 m zijn gemaskeerd. WVP1 is daarom op veel locaties afwezig.
+  Bron: TNO–Geologische Dienst Nederland / NHI-LHM, www.grondwatertools.nl.
+- Automatisch bij de check op het midden van het onderzoeksgebied, anders
+  de zoeklocatie en alleen bij ontbreken daarvan het lozingspunt. BRO WDM
+  GHG, GLG, GVG en bronwaarde kwel/wegzijging worden opgevraagd.
+- Lokale indicatie uit maximaal 24 beoordeelde GLD-reeksen binnen 2 km
+  en de laatste 365 dagen, strikt per LHM-modelpakket en met filters
+  geheel binnen de pakketgrenzen. Minimaal vijf ruimtelijk verschillende
+  peilbuizen, drie gelijke meetdagen over minimaal zeven dagen (maximaal
+  90 dagen), locatie binnen meetpuntenvlak. Vlakpassing, leave-one-out
+  stabiliteit en foutcontrole; onvoldoende dekking geeft geen richting.
+- PDF bevat de modelwaarden, lokale indicatie, grondwaterstand, kwel
+  en een kaart met regionale isohypsen, pijlen en (indien beschikbaar)
+  gebruikte BRO-peilbuizen. Geen bewijs voor werkelijke stroombanen,
+  contaminanttransport of invloed van tijdelijke bemaling.
