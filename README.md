@@ -369,3 +369,11 @@ Bron: https://www.pdok.nl/ogc-webservices/-/article/bro-milieuhygi%C3%ABnisch-bo
   bodemonderzoeken, het peilbuizenoverzicht en de analyseresultaten zijn
   respectievelijk bijlagen 1, 2 en 3. De bronstatistieken blijven onder de
   onderzoekstabel; de inleiding en samenvatting blijven behouden.
+
+
+### Versie 1.5
+- Eén knop Kaartlagen in de bovenbalk; de weergave van de volledige kaart
+  is beschikbaar vanuit het kaartlagenpaneel. Lozingscheck blijft bereikbaar
+  vanuit de bovenbalk.
+- Grondwaterlagen hebben een vaste selectievakjeskolom en afbreekbare
+  laagnamen, ook bij een smal zijpaneel.
