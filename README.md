@@ -288,3 +288,24 @@ Bron: https://www.pdok.nl/ogc-webservices/-/article/bro-milieuhygi%C3%ABnisch-bo
   in deze repository. De zoekresultaten zijn indicatief en bepalen niet de
   lozingsroute of het feitelijke lozingspunt. Verbeterd hemelwaterstelsel en
   expliciet hemelwaterriool in een generiek Rioolstelsel worden herkend.
+
+## Versie 1.0 – begeleide lozingsassistent
+
+- Drie stappen: locatie, lozingsgegevens en beoordeling. De kaart blijft
+  zichtbaar; kaartlagen en vrije kaartweergave zijn afzonderlijk beschikbaar.
+- Het lozingspunt is optioneel en kan uitsluitend via de expliciete
+  lozingspuntselectie worden vastgelegd. Een adreszoekresultaat of het
+  midden van het onderzoeksgebied is alleen een indicatieve zoeklocatie,
+  nooit een vastgesteld lozingspunt. Zonder punt is de watercategorie
+  onbekend; historische grondwatervergelijkingen kunnen wel doorgaan.
+- De lozingsroute staat standaard op onbekend. Routeafhankelijke functies
+  (drainagetype, rioolzoeker, HWA-tracé) verschijnen waar relevant.
+- Bronvoortgang, samenvatting, toetsingscategorieën, onderzoeken en
+  rioolresultaten zijn logisch gegroepeerd. De toetsing gebruikt de bestaande
+  referentietabel en officiële vergelijking; peilbuislinks tonen de
+  betreffende locatie op de kaart. Filters veranderen de rapportselectie niet.
+- Het rapport kan vooraf als PDF worden bekeken of direct gedownload.
+  Een nieuwe check wist de onderzoeksgegevens, selectie, velden en
+  eventuele lokale GWSW-import (na bevestiging). De kaartlagen blijven
+  beschikbaar. Een grondwaterbeschermingsgebied kan via de bronkaart worden
+  gecontroleerd; er is geen geautomatiseerde overlaptoets voor deze WMS-laag.

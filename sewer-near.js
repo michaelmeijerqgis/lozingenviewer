@@ -47,7 +47,7 @@ function render(){
   for(const l of tr().lines(x.f))if(l.length>1)L.polyline(l.map(p=>[p[1],p[0]]),{pane:"traceLines",color:colors[x.kind],weight:7,opacity:.95,interactive:false}).addTo(layer);
   L.circleMarker([x.xy[1],x.xy[0]],{pane:"tracePoints",radius:6,color:"#fff",weight:2,fillColor:colors[x.kind],fillOpacity:1,interactive:false}).addTo(layer);
   const go=textNode("button","Toon dichtstbijzijnde leiding");go.className="secondary wide";go.type="button";go.onclick=()=>map.setView([x.xy[1],x.xy[0]],18);card.append(go);
-  if(x.kind==="hem"){const b=textNode("button","Volg dit HWA-riool");b.className="secondary wide";b.type="button";b.onclick=()=>window.startNearestSewerTrace?.(x.f,x.xy);card.append(b);}
+  if(x.kind==="hem"){const b=textNode("button","Volg dit HWA-riool");b.className="secondary wide hwa-follow";b.type="button";b.onclick=()=>window.startNearestSewerTrace?.(x.f,x.xy);card.append(b);}
   box.append(card);
  }
  if(communities.length){
@@ -60,7 +60,7 @@ function render(){
 }
 async function json(url,signal){const r=await fetch(url,{signal});if(!r.ok)throw Error("HTTP "+r.status);if(Number(r.headers?.get("content-length"))>35*1024*1024)throw Error("Bronbestand te groot");const j=await r.json();if(j.type!=="FeatureCollection"||!Array.isArray(j.features))throw Error("Ongeldige bronrespons");return j;}
 async function search(){
- const p=opts.reference?.();if(!p){clear();$("nearestStatus").textContent="Selecteer een lozingspunt of onderzoeksgebied voor de rioolzoeker.";return;}
+ const p=opts.reference?.();if(!p){clear();$("nearestStatus").textContent="Selecteer een lozingspunt, onderzoeksgebied of zoeklocatie voor de rioolzoeker.";return;}
  const id=++seq;ctl?.abort();ctl=new AbortController();const work=ctl,signal=work.signal,timeout=setTimeout(()=>work.abort(),25000);
  const point=[p.lng,p.lat],radius=Number($("nearestRadius").value)||250,origin=p.origin||"lozingspunt",bb=bbox(point,radius);
  // Alleen downloads voor dezelfde zoeklocatie en -afstand hergebruiken.

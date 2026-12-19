@@ -6,7 +6,7 @@ const defs=[
  {key:"kwetsbaar",label:"Kwetsbaar gebied oppervlaktewater",color:"#c08332",fill:"#eeb35f",opacity:.25,on:false},
  {key:"beheergebied",label:"Beheergebied HHNK",color:"#5b7f65",fill:"#98c09b",opacity:0,on:false}
 ];
-let map,marker,selected=null,data={},layers={},base=null,manifest=[],norms=null,loaded=false;
+let addressSeq=0,map,marker,searchMarker,workLocation=null,selected=null,data={},layers={},base=null,manifest=[],norms=null,loaded=false;
 const law="https://lokaleregelgeving.overheid.nl/CVDR702775/3";
 const nfmt=n=>n.toLocaleString("nl-NL",{maximumFractionDigits:2});
 const esc=s=>String(s).replace(/[&<>"']/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[x]));
@@ -25,14 +25,15 @@ async function initMap(){
  map.createPane("gebied"); map.getPane("gebied").style.zIndex=410;
  map.createPane("kwetsbaar"); map.getPane("kwetsbaar").style.zIndex=420;
  map.createPane("water"); map.getPane("water").style.zIndex=430;
- setBase("gray");if(window.initGroundwater)window.initGroundwater(map);if(window.initSad)window.initSad(map);if(window.initSewer)window.initSewer(map,{inspectWater:inspectTraceWater,changed:renderAssessment,cancelAreaMode:()=>window.cancelAreaSelection?.(),getReferencePoint:()=>selected||map.getCenter(),canDirectPick:()=>$("route").value==="hem"&&!window.areaSelectionActive?.()});if(window.initAreaCheck)window.initAreaCheck(map,{changed:renderAssessment,selectOutlet:selectPoint,context:assessmentContext,checkSewer:()=>window.SewerNearby?.search()});window.SewerNearby?.init(map,{reference:()=>selected?{lat:selected.lat,lng:selected.lng,origin:"lozingspunt"}:(window.getSewerAreaReference?.()?{...window.getSewerAreaReference(),origin:"midden onderzoeksgebied"}:null),changed:()=>{}});const updateSurface=bindLayerGroup("toggleSurface","layerList");bindLayerGroup("toggleGroundwater","gwLayers");bindLayerGroup("toggleSewer","sewerLayers");document.querySelectorAll("input[name=base]").forEach(r=>r.addEventListener("change",()=>setBase(r.value)));
+ setBase("gray");if(window.initGroundwater)window.initGroundwater(map);if(window.initSad)window.initSad(map);if(window.initSewer)window.initSewer(map,{inspectWater:inspectTraceWater,changed:renderAssessment,cancelAreaMode:()=>window.cancelAreaSelection?.(),getReferencePoint:()=>referencePoint()||map.getCenter(),canDirectPick:()=>window.Workflow?.canPickSewer()&&["hem","unknown"].includes($("route").value)&&!window.areaSelectionActive?.()});if(window.initAreaCheck)window.initAreaCheck(map,{changed:renderAssessment,selectOutlet:selectPoint,context:assessmentContext,checkSewer:()=>{if(["hem","vuil","unknown"].includes($("route").value)&&referencePoint())window.SewerNearby?.search();else window.SewerNearby?.clear();}});window.SewerNearby?.init(map,{reference:referencePoint,changed:()=>window.Workflow?.refresh()});const updateSurface=bindLayerGroup("toggleSurface","layerList");bindLayerGroup("toggleGroundwater","gwLayers");bindLayerGroup("toggleSewer","sewerLayers");document.querySelectorAll("input[name=base]").forEach(r=>r.addEventListener("change",()=>setBase(r.value)));
  L.control.scale({imperial:false}).addTo(map);
- let clickSeq=0;map.on("click",async e=>{const seq=++clickSeq;if(window.sewerSelectionActive?.()){await window.handleSewerClick?.(e);return;}if(window.handleAreaClick&&await window.handleAreaClick(e))return;if(seq!==clickSeq)return;if(window.tryDirectSewerClick?.(e))return;if(window.inspectSadPoint&&await window.inspectSadPoint(e))return;if(seq===clickSeq)selectPoint(e.latlng);});$("zoomAll").onclick=()=>{if(layers.beheergebied)map.fitBounds(layers.beheergebied.getBounds(),{padding:[20,20]})};
- $("clear").onclick=()=>{window.SewerNearby?.clear();selected=null;if(marker){map.removeLayer(marker);marker=null}renderLocation();renderAssessment()};
+ let clickSeq=0;map.on("click",async e=>{const seq=++clickSeq;if(window.sewerSelectionActive?.()){await window.handleSewerClick?.(e);return;}if(window.handleAreaClick&&await window.handleAreaClick(e))return;if(seq!==clickSeq)return;if(window.tryDirectSewerClick?.(e))return;if(window.inspectSadPoint&&await window.inspectSadPoint(e))return;/* Geen impliciete lozingspuntselectie: alleen expliciete kaartmodus. */});$("zoomAll").onclick=()=>{if(layers.beheergebied)map.fitBounds(layers.beheergebied.getBounds(),{padding:[20,20]})};
+ $("clear").onclick=clearOutlet;
  $("sourceOpen").onclick=e=>{e.preventDefault();$("sources").showModal()};$("sourceClose").onclick=()=>$("sources").close();
- $("print").onclick=()=>window.print();$("reportDownload").onclick=()=>window.DownloadLozingReport?.(buildReportData());$("searchForm").addEventListener("submit",searchAddress);
- $("route").addEventListener("change",()=>{if($("route").value==="hem")$("tracePanel").open=true;});
+ $("print").onclick=()=>window.PreviewLozingReport?.(buildReportData());$("reportPreview").onclick=()=>window.PreviewLozingReport?.(buildReportData());$("reportDownload").onclick=()=>window.DownloadLozingReport?.(buildReportData());$("searchForm").addEventListener("submit",searchAddress);
+ $("route").addEventListener("change",()=>{if(!["hem","unknown"].includes($("route").value))window.clearSewerTrace?.();if(!["hem","vuil","unknown"].includes($("route").value))window.SewerNearby?.clear();window.Workflow?.refresh();});
  ["activity","route","flow","hours","drainage","depth"].forEach(id=>$(id).addEventListener("input",renderAssessment));
+ window.Workflow?.init({map,context:assessmentContext,location:()=>({outlet:selected,work:workLocation,surface:getLocation(),sources:Object.keys(data).length}),clearOutlet,reset:resetCheck,report:buildReportData});
  await Promise.all([
  fetchJSON("data/manifest.json").then(x=>{manifest=x;renderSources()}).catch(()=>{}),
  window.ReferenceCheck?.load().then(()=>{renderReferenceTable();renderAssessment();}),
@@ -52,7 +53,7 @@ async function initMap(){
  ]);
  updateSurface();
  loaded=true;const c=Object.keys(data).length;$("mapStatus").textContent=c===4?"4 officiële kaartlagen geladen":c+" van 4 kaartlagen geladen; ontbrekende bronnen niet toetsen";
- if(layers.beheergebied)map.fitBounds(layers.beheergebied.getBounds(),{padding:[20,20]});
+ if(layers.beheergebied&&!referencePoint())map.fitBounds(layers.beheergebied.getBounds(),{padding:[20,20]});
  renderLocation();renderAssessment();window.refreshSewerTrace?.();
 }
 function renderSources(){$("sourceList").innerHTML=manifest.map(s=>'<div class="source-entry"><strong>'+esc(s.name)+'</strong><p>'+s.polygons+' polygononderdelen · '+s.vertices.toLocaleString("nl-NL")+' broncoördinaten</p><p><a target="_blank" rel="noopener" href="'+esc(s.publication)+'">Officiële bekendmaking</a><a target="_blank" rel="noopener" href="'+esc(s.gml)+'">Authentiek GML</a><a download href="data/'+esc(s.key)+'.geojson">GeoJSON</a></p><p class="caption">'+esc(s.expression)+'</p></div>').join("")}
@@ -68,15 +69,25 @@ function ringContains(r,x,y){
 function hit(key,p){if(!data[key])return null;const x=p.lng,y=p.lat;return data[key].some(({geometry,bbox:b})=>x>=b[0]&&x<=b[2]&&y>=b[1]&&y<=b[3]&&ringContains(geometry.coordinates[0],x,y)&&!geometry.coordinates.slice(1).some(r=>ringContains(r,x,y)))}
 function getLocation(){if(!selected)return null;return Object.fromEntries(defs.map(d=>[d.key,hit(d.key,selected)]))}
 function category(s){if(!s||s.aangewezen===null||s.niet_aangewezen===null)return "unknown";if(s.aangewezen&&s.niet_aangewezen)return "overlap";if(s.aangewezen)return "aangewezen";if(s.niet_aangewezen)return "niet_aangewezen";return "none"}
-function selectPoint(p){if(!selected||p.lat!==selected.lat||p.lng!==selected.lng)window.SewerNearby?.clear();selected=p;if(marker)marker.setLatLng(p);else marker=L.circleMarker(p,{radius:8,color:"#fff",weight:3,fillColor:"#143e4a",fillOpacity:1}).addTo(map);renderLocation();renderAssessment()}
+function referencePoint(){if(selected)return {lat:selected.lat,lng:selected.lng,origin:"lozingspunt"};const area=window.getSewerAreaReference?.();if(area)return {...area,origin:"midden onderzoeksgebied (indicatief)"};return workLocation?{lat:workLocation.lat,lng:workLocation.lng,origin:"zoeklocatie (indicatief)"}:null;}
+function clearOutlet(){if(selected){window.SewerNearby?.clear();window.clearSewerTrace?.();}selected=null;if(marker){map.removeLayer(marker);marker=null}window.cancelAreaSelection?.();renderLocation();renderAssessment();}
+function selectPoint(p){if(!selected||p.lat!==selected.lat||p.lng!==selected.lng){window.SewerNearby?.clear();window.clearSewerTrace?.();}selected=p;if(marker)marker.setLatLng(p);else marker=L.circleMarker(p,{radius:8,color:"#fff",weight:3,fillColor:"#82368c",fillOpacity:1}).bindTooltip("Opgegeven lozingspunt").addTo(map);renderLocation();renderAssessment();}
+function resetCheck(){
+ addressSeq++; window.cancelAreaSelection?.();window.cancelSewerSelection?.();window.clearSewerTrace?.();window.SewerNearby?.clear();clearOutlet();
+ if(searchMarker){map.removeLayer(searchMarker);searchMarker=null;}workLocation=null;map.closePopup();
+ $("projectRef").value="";$("address").value="";$("searchResults").replaceChildren();$("workLocation").textContent="Zoek bovenaan een adres of navigeer naar het werkgebied.";
+ $("activity").value="ont";$("route").value="unknown";$("flow").value=$("hours").value="";$("drainage").value="unknown";$("depth").value="both";
+ $("nearestRadius").value="250";$("traceRadius").value="500";$("traceListRadius").value="100";$("analysisFilter").value="";
+ window.resetAreaCheck?.();renderLocation();renderAssessment();if(layers.beheergebied)map.fitBounds(layers.beheergebied.getBounds(),{padding:[20,20]});
+}
 function renderLocation(){
  $("clear").disabled=!selected;
- if(!selected){$("coord").textContent="Selecteer een lozingspunt op de kaart.";$("location").className="empty";$("location").textContent="Nog geen locatie geselecteerd.";return}
+ if(!selected){$("coord").textContent="Niet opgegeven.";$("location").className="empty";$("location").textContent="Geen lozingspunt opgegeven. De ontvangende watercategorie kan nog niet worden vastgesteld.";return}
  $("coord").textContent=selected.lat.toFixed(6)+", "+selected.lng.toFixed(6)+" (WGS84)";
  const s=getLocation(),cat=category(s);const value={aangewezen:"Aangewezen",niet_aangewezen:"Niet-aangewezen",overlap:"Overlap – controleren",none:"Geen overlap met water",unknown:"Onbekend – bron niet geladen"}[cat];
  const yesno=v=>v===null?"Onbekend":v?"Overlap":"Geen overlap";
  const row=(k,v,cls="")=>'<div class="loc-row"><span>'+esc(k)+'</span><strong class="'+cls+'">'+esc(v)+'</strong></div>';
- $("location").className="";$("location").innerHTML=row("Oppervlaktewater",value,cat==="overlap"||cat==="none"||cat==="unknown"?"flag":"")+row("Kwetsbaar gebied",yesno(s.kwetsbaar),s.kwetsbaar?"flag":"")+row("Beheergebied HHNK",yesno(s.beheergebied),s.beheergebied?"okay":"flag")+(cat==="none"?'<p class="caption">Klik in de watergeometrie bij het feitelijke uitstroompunt. Geen overlap betekent niet automatisch niet-aangewezen water.</p>':"");
+ $("location").className="";$("location").innerHTML=row("Watercategorie op dit punt",value,cat==="overlap"||cat==="none"||cat==="unknown"?"flag":"")+row("Kwetsbaar gebied",yesno(s.kwetsbaar),s.kwetsbaar?"flag":"")+row("Beheergebied HHNK",yesno(s.beheergebied),s.beheergebied?"okay":"flag")+(cat==="none"?'<p class="caption">Klik in de watergeometrie bij het feitelijke uitstroompunt. Geen overlap betekent niet automatisch niet-aangewezen water.</p>':"");
 }
 function inputNum(id){const s=$(id).value;const n=Number(s);return s!==""&&Number.isFinite(n)&&n>=0?n:null}
 function rule(title,body,warn=false){return '<div class="rule'+(warn?' warn':'')+'"><strong>'+esc(title)+'</strong><p>'+esc(body)+'</p></div>'}
@@ -90,15 +101,17 @@ function bindLayerGroup(masterId,containerId){
 function assessmentContext(){const s=getLocation();return {act:$("activity").value,route:$("route").value,cat:category(s),s,norms,depth:$("depth")?.value||"both",drain:$("drainage").value};}
 function renderAssessment(){
  const act=$("activity").value,route=$("route").value,drain=$("drainage").value,flow=inputNum("flow"),hours=inputNum("hours"),s=getLocation(),cat=category(s);
- $("drainage").disabled=act!=="ont";
+ $("drainage").disabled=act!=="ont";$("drainageField").hidden=act!=="ont";
  let out="";
+ if(!selected)out+=rule("Lozingspunt niet opgegeven","De toetsing van grondwatergegevens kan doorgaan. De feitelijke aansluiting, uitmonding en watercategorie zijn niet vastgesteld; een eventuele zoeklocatie is uitsluitend indicatief.",true);
  if(typeof window!=="undefined"&&window.areaAnalysisAssessment)out+=window.areaAnalysisAssessment(assessmentContext());
  if(flow!==null&&hours!==null)out+=rule("Totaal lozingsvolume",nfmt(flow*hours)+" m³, uitgaande van continu lozen met het ingevulde debiet.");
  if(route!=="opp"){
    const name={hem:"Schoonwaterriool",bod:"In of op de bodem",vuil:"Vuilwaterriool",unknown:"Lozingsroute onbekend"}[route];
    out+=rule(name,"Controleer het gemeentelijke omgevingsplan, de toepasselijke landelijke regels, zorgplicht en voorwaarden van de beheerder. Deze versie bevat alleen uitgewerkte HHNK-regels voor rechtstreeks lozen op oppervlaktewater.",true);
  }else if(!s||s.beheergebied!==true){
-   out+=rule("Beheerder nog niet bevestigd","Selecteer het werkelijke lozingspunt binnen het beheergebied van HHNK. Buiten het gebied gelden mogelijk andere regels; controleer de bevoegde waterbeheerder.",true);
+   out+=rule("Beheerder nog niet bevestigd","Zonder een vastgesteld lozingspunt kan de waterbeheerder en categorie niet definitief worden bepaald. Buiten het beheergebied gelden mogelijk andere regels.",true);
+   if(!selected&&act==="san"&&norms)out+=rule("Emissiereferenties nog niet bepaald","De toepasselijke HHNK-tabel 3.1 of 3.2 is afhankelijk van het ontvangende water. Er wordt geen watercategorie afgeleid van de onderzoekslocatie.",true);
  }else if(cat==="none"||cat==="overlap"||cat==="unknown"){
   out+=rule("Waterlichaam niet eenduidig vastgesteld","Controleer het uitstroompunt en de officiële geometrieën voordat de regels worden toegepast.",true);
  }else{
@@ -122,13 +135,14 @@ function renderAssessment(){
  out+='<p class="caption">Bron: <a href="'+law+'" target="_blank" rel="noopener">Waterschapsverordening HHNK – controleer geldende versie</a>. Controleer op wijzigingen en maatwerk.</p>';
  $("assessment").innerHTML=out;
  if(typeof window!=="undefined"&&window.refreshAreaResults)window.refreshAreaResults();
+ if(typeof window!=="undefined")window.Workflow?.refresh();
 }
 async function searchAddress(e){
- e.preventDefault();const q=$("address").value.trim();const box=$("searchResults");box.textContent="Zoeken…";
- try{const r=await fetchJSON("https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?q="+encodeURIComponent(q)+"&rows=6");box.textContent="";
- for(const d of r.response.docs){const p=d.centroide_ll?.match(/POINT\s*\(\s*([-\d.]+)\s+([-\d.]+)\s*\)/);if(!p)continue;const b=document.createElement("button");b.type="button";b.className="result";b.textContent=d.weergavenaam;b.onclick=()=>{map.setView([Number(p[2]),Number(p[1])],16);box.textContent="Klik vervolgens op het werkelijke lozingspunt.";};box.append(b)}
+ e.preventDefault();const seq=++addressSeq,q=$("address").value.trim();const box=$("searchResults");box.textContent="Zoeken…";
+ try{const r=await fetchJSON("https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?q="+encodeURIComponent(q)+"&rows=6");if(seq!==addressSeq)return;box.textContent="";
+ for(const d of r.response.docs){const p=d.centroide_ll?.match(/POINT\s*\(\s*([-\d.]+)\s+([-\d.]+)\s*\)/);if(!p)continue;const b=document.createElement("button");b.type="button";b.className="result";b.textContent=d.weergavenaam;b.onclick=()=>{const loc={lat:Number(p[2]),lng:Number(p[1]),label:d.weergavenaam};if(window.Workflow?.isMapMode()){map.setView([loc.lat,loc.lng],17);box.replaceChildren();return;}workLocation=loc;if(!selected&&!window.getSewerAreaReference?.()){window.SewerNearby?.clear();window.clearSewerTrace?.();}if(searchMarker)map.removeLayer(searchMarker);searchMarker=L.circleMarker([loc.lat,loc.lng],{radius:7,color:"#526353",weight:2,fillOpacity:0,dashArray:"3 2",interactive:false}).addTo(map);map.setView([loc.lat,loc.lng],17);$("address").value=loc.label;$("workLocation").textContent="Zoeklocatie: "+loc.label;box.replaceChildren();window.Workflow?.refresh();};box.append(b)}
  if(!box.children.length)box.textContent="Geen resultaten.";
- }catch{box.textContent="Adreszoeker tijdelijk niet beschikbaar. Navigeer op de kaart."}
+ }catch{if(seq===addressSeq)box.textContent="Adreszoeker tijdelijk niet beschikbaar. Navigeer op de kaart."}
 }
 
 function renderReferenceTable(){
@@ -141,7 +155,7 @@ function buildReportData(){
  const area=window.getAreaReport?.()||{rows:[],status:"Niet beschikbaar"};
  const result=[...$("assessment").querySelectorAll(".rule")].map(n=>({title:n.querySelector("strong")?.textContent||"Resultaat",text:n.querySelector("p")?.textContent||""}));
  const locations=[...$("location").querySelectorAll(".loc-row")].map(n=>[n.querySelector("span")?.textContent,n.querySelector("strong")?.textContent]);
- return {sewerNearby:window.SewerNearby?.report()||null,trace:window.getSewerTraceReport?.()||null,date:new Date().toLocaleString("nl-NL",{timeZone:"Europe/Amsterdam"}),project:$("projectRef").value.trim(),activity:opt("activity"),route:opt("route"),drainage:opt("drainage"),depth:opt("depth"),flow:$("flow").value,hours:$("hours").value,coord:selected?[selected.lng,selected.lat]:null,locations,context:assessmentContext(),result,area,law,legalLabel:category(getLocation()),officialNorms:norms,ruleTable:[...$("assessment").querySelectorAll(".norms tbody tr")].map(n=>[...n.cells].map(c=>c.textContent))};
+ return {workLocation:workLocation?.label||null,sewerNearby:["hem","vuil","unknown"].includes($("route").value)?window.SewerNearby?.report()||null:null,trace:["hem","unknown"].includes($("route").value)?window.getSewerTraceReport?.()||null:null,date:new Date().toLocaleString("nl-NL",{timeZone:"Europe/Amsterdam"}),project:$("projectRef").value.trim(),activity:opt("activity"),route:opt("route"),drainage:opt("drainage"),depth:opt("depth"),flow:$("flow").value,hours:$("hours").value,coord:selected?[selected.lng,selected.lat]:null,locations,context:assessmentContext(),result,area,law,legalLabel:category(getLocation()),officialNorms:norms,ruleTable:[...$("assessment").querySelectorAll(".norms tbody tr")].map(n=>[...n.cells].map(c=>c.textContent))};
 }
 
 function inspectTraceWater(xy){

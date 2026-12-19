@@ -57,7 +57,8 @@ function createPdf(data){
  kv("Debiet",data.flow!==""?data.flow+" m³/u":"Onbekend");kv("Duur",data.hours!==""?data.hours+" uur":"Onbekend");if(data.flow!==""&&data.hours!==""&&Number.isFinite(+data.flow*+data.hours)&&+data.flow>=0&&+data.hours>=0)kv("Totaal volume",new Intl.NumberFormat("nl-NL",{maximumFractionDigits:2}).format(+data.flow*+data.hours)+" m³");
  kv("Streefwaarden",data.depth);
  heading("Locatie en onderzoeksgebied");
- kv("Lozingspunt",data.coord?data.coord[1].toFixed(6)+", "+data.coord[0].toFixed(6)+" (WGS84)":"Niet geselecteerd");
+ if(data.workLocation)kv("Zoeklocatie (indicatief)",data.workLocation);
+ kv("Lozingspunt",data.coord?data.coord[1].toFixed(6)+", "+data.coord[0].toFixed(6)+" (WGS84)":"Niet opgegeven in de aanvraag / niet vastgesteld");
  for(const [k,v] of data.locations||[])kv(k,v);
  kv("Onderzoeksgebied",area.label);if(area.size!=null)kv("Oppervlakte",Math.round(area.size).toLocaleString("nl-NL")+" m² (indicatief)");
  heading("Samenvatting grondwaterkwaliteit");
@@ -150,5 +151,12 @@ function createPdf(data){
  return new TextEncoder().encode(output);
 }
 window.makeLozingPdf=createPdf;
+window.PreviewLozingReport=async function(data){
+ const dlg=document.getElementById("previewDialog"),frame=document.getElementById("previewFrame"),status=document.getElementById("previewStatus"),link=document.getElementById("previewDownload"),close=document.getElementById("previewClose");let url=null,closed=false;
+ const cleanup=()=>{closed=true;if(url)URL.revokeObjectURL(url);frame.removeAttribute("src");frame.hidden=true;link.hidden=true;};
+ dlg.addEventListener("close",cleanup,{once:true});close.onclick=()=>dlg.close();status.textContent="Rapport en kaart opbouwen…";frame.hidden=true;link.hidden=true;dlg.showModal();
+ try{if(window.ReportMaps)try{await window.ReportMaps.prepare(data);}catch(e){console.warn("Kaartvoorbereiding onvolledig",e);}if(closed)return;url=URL.createObjectURL(new Blob([createPdf(data)],{type:"application/pdf"}));frame.src=url;frame.hidden=false;link.href=url;link.download="Lozingscheck_ODNHN_"+new Date().toISOString().slice(0,10)+(data.project?"_"+data.project.replace(/[^\w-]/g,"_").slice(0,60):"")+".pdf";link.hidden=false;status.textContent="Rapport op basis van de huidige geselecteerde gegevens.";
+ }catch(e){if(!closed)status.textContent="Rapportvoorbeeld kon niet worden gemaakt. Probeer het opnieuw of download de PDF.";console.error(e);}
+};
 window.DownloadLozingReport=async function(data){const status=document.getElementById("reportStatus"),button=document.getElementById("reportDownload");if(button)button.disabled=true;if(status)status.textContent="Rapport en kaart opbouwen…";try{if(window.ReportMaps)try{await window.ReportMaps.prepare(data);}catch(e){console.warn("Kaartvoorbereiding onvolledig",e);}const bytes=createPdf(data),blob=new Blob([bytes],{type:"application/pdf"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="Lozingscheck_ODNHN_"+new Date().toISOString().slice(0,10)+(data.project?"_"+data.project.replace(/[^\w-]/g,"_").slice(0,60):"")+".pdf";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);if(status)status.textContent=data.area?.complete?"Rapport gegenereerd.":"Rapport gegenereerd; controleer de onvolledige bronraadpleging.";}catch(err){console.error(err);if(status)status.textContent="Rapport kon niet worden gemaakt. Gebruik de afdrukweergave.";}finally{if(button)button.disabled=false;}};
 })();

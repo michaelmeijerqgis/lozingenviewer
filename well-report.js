@@ -22,6 +22,6 @@ function build(points,rows,ctx){
  let n=0,g=0;for(const w of wells){w.code=w.source==="GMW"?"G"+String(++g).padStart(2,"0"):"P"+String(++n).padStart(2,"0");w.state=w.above.length?"above":w.uncertain.length?"uncertain":w.limit_high.length?"limit_high":w.comparable?"below":"none";w.substances=[...new Set(w.above.map(a=>a.r.substance))];w.uncertainSubstances=[...new Set(w.uncertain.map(a=>a.r.substance))];w.limitHighSubstances=[...new Set(w.limit_high.map(a=>a.r.substance))];}
  return wells;
 }
-function table(wells,state){return wells.flatMap(w=>(w[state]||[]).map(a=>({well:w.code+" · "+(w.well||w.broId||"Onbekend"),broId:w.broId||"",substance:a.r.substance,value:measure(a.r),reference:a.t.reference,key:a.t.key,threshold:a.t.value,date:a.r.date||"Onbekend",sample:a.r.sample||"",filter:(a.r.upper||a.r.lower)?(a.r.upper||"?")+"–"+(a.r.lower||"?")+" "+(a.r.filterUnit||"m")+" "+(a.r.reference||""):"",reason:a.t.reason||""})));}
+function table(wells,state){return wells.flatMap(w=>(w[state]||[]).map(a=>({well:w.code+" · "+(w.well||w.broId||"Onbekend"),wellKey:w.key,broId:w.broId||"",substance:a.r.substance,value:measure(a.r),reference:a.t.reference,key:a.t.key,threshold:a.t.value,date:a.r.date||"Onbekend",sample:a.r.sample||"",filter:(a.r.upper||a.r.lower)?(a.r.upper||"?")+"–"+(a.r.lower||"?")+" "+(a.r.filterUnit||"m")+" "+(a.r.reference||""):"",reason:a.t.reason||""})));}
 window.WellReport={build,table,checks,measure,COLORS,LABELS,key};
 })();
