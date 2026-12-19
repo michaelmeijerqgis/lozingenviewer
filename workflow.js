@@ -92,7 +92,7 @@ function renderSummary(s){
   row(body,"Oppervlaktewater",water+(loc.outlet?"":" · kaart bekijken"),openSurface);
  }
  if(window.FlowCheck){const f=window.FlowCheck.report();row(body,"Grondwaterstroming",f?.busy?"Bronnen ophalen…":f?"Geohydrologische situatie bekijken":"Nog niet beoordeeld",()=>{const p=$("flowPanel");if(p){p.open=true;p.scrollIntoView({block:"nearest"});}});}
- row(body,"Grondwaterbescherming","Kaartcontrole (niet automatisch getoetst)",openProtection);
+ row(body,"Grondwaterbescherming","Bekijk auto-signalering en kaart",openProtection);
  if(needsSewer()){const n=window.SewerNearby?.report();row(body,"Riolering",n?.busy?"Bronnen ophalen":n?.rows?.length?fmt(n.rows.length)+" stelseltypen gevonden":n?"Geen herkenbare leiding gevonden":"Niet opgehaald",()=>showTab("sewer"));}
  root.append(table);
  if(area.busy||!area.complete)root.append(el("p",area.busy?"De weergegeven resultaten worden aangevuld tijdens het ophalen.":"De bronraadpleging is beperkt tot de opgehaalde en geselecteerde gegevens.", "caption"));
@@ -127,8 +127,8 @@ function paint(){
  setProgress("sadProgress",a.busy?"Bezig…":!a.geometry?"Geen gebied":a.searchState==="error"?"Bronfout":a.complete?"Geraadpleegd":a.searchState==="ready"?"Onvolledig": "Nog niet opgehaald",a.busy?"busy":a.complete?"ready":"warn");
  setProgress("surfaceProgress",loc.sources<4?"Bron nog niet volledig":route()==="hem"?"Uitmonding controleren":!loc.outlet?"Punt niet opgegeven":"Bron geladen",loc.outlet&&loc.sources===4&&route()!=="hem"?"ready":"warn");
  setProgress("sewerProgress",near?.busy?"Bezig…":near?.rows?.length?"Resultaat beschikbaar":near?"Geen resultaat / bronbeperking":"Niet opgehaald",near?.busy?"busy":near?.rows?.length?"ready":"warn");
- $("rerunCheck").disabled=!!a.busy;$("reportPreview").disabled=!!a.busy||!!near?.busy;$("reportDownload").disabled=!!a.busy||!!near?.busy;
- renderSummary(s);if(tab==="tests")renderTests();
+ $("rerunCheck").disabled=!!a.busy;$("reportPreview").disabled=!!a.busy||!!near?.busy||!!window.AssistPlus?.busy;$("reportDownload").disabled=!!a.busy||!!near?.busy||!!window.AssistPlus?.busy;if($("reportWord"))$("reportWord").disabled=$("reportDownload").disabled;
+ renderSummary(s);window.AssistPlus?.render(s.ctx,s.area);if(tab==="tests")renderTests();
 }
 function refresh(){if(!opts||scheduled)return;scheduled=true;requestAnimationFrame(paint);}
 function init(o){
@@ -142,5 +142,5 @@ function init(o){
  for(const id of ["activity","route","flow","hours","drainage","depth","studyFrom","studyFallback"])$(id).addEventListener("change",refresh);
  setupTests();showTab("summary");showStep(1);refresh();
 }
-window.Workflow={init,refresh,isMapMode:()=>mode==="map",canPickSewer:()=>mode==="check"&&step===3&&tab==="sewer"};
+window.Workflow={init,refresh,restore:()=>{ran=false;current=null;setMode("check");showTab("summary");showStep(1);},isMapMode:()=>mode==="map",canPickSewer:()=>mode==="check"&&step===3&&tab==="sewer"};
 })();

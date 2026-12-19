@@ -377,3 +377,14 @@ Bron: https://www.pdok.nl/ogc-webservices/-/article/bro-milieuhygi%C3%ABnisch-bo
   vanuit de bovenbalk.
 - Grondwaterlagen hebben een vaste selectievakjeskolom en afbreekbare
   laagnamen, ook bij een smal zijpaneel.
+
+## Versie 1.8 — aanvullende beoordeling
+
+- Zoekbuffer 0, 50, 100 of 250 meter rondom onderzoeksgebied. Historische SAD-peilbuizen buiten het gebied zijn herkenbaar in de onderzoekslijst, overschrijdingstabellen, kaartpop-up en rapport. Zoekrechthoek is verruimd; de werkelijke afstand tot het gebied bepaalt selectie.
+- Automatische locatiesignalering: provinciale grondwaterbeschermingskaart (oi_dataservice_alg/MapServer/20), geregistreerde bodemspoedlocaties met verspreidingsrisico (oi_op/oi_bodemvisie/MapServer/44, maximaal 250 m), en officiële HHNK-GIO kwetsbaar gebied. Een fout of ontbrekende bron wordt niet als geen overlap behandeld. Registratiepunten zijn geen pluimgrenzen. Per LHM-modelpakket wordt uitsluitend indicatieve relatieve ligging getoond; geen bewijs van verspreiding.
+- Tabel representativiteit (datum, aanwezigheid filtergrenzen, afstand, aantal parameters); deskundige beoordeling en actueel lozingsmonster blijven nodig.
+- Werkelijke lozingswatermetingen afzonderlijk invoeren of Excel-compatibele CSV met puntkomma importeren. Referentietoets via bestaande gevalideerde stofcodes, hoedanigheid en eenheid; geen automatische omzetting van opgeloste fracties of onbekende matrix. Vracht per meting op basis van constant debiet en duur. Geen optelling over meerdere monsters.
+- Kaartlagen zoeken en thematische profielen (voegen de passende lagen toe).
+- Bewerkbare conceptadviesgenerator, eigen opmerkingen en PDF/Word-export (.docx, inclusief beschikbare kaarten en tabellen).
+- Lokaal dossier (JSON) bevat uitsluitend invoer, gebied, periode, uitsluitingen en ingevoerde monsters/advies; bronresultaten worden opnieuw geraadpleegd. Geen serveropslag. De gedeelde JavaScript-toegangscode blijft alleen een eenvoudige schermdrempel, geen beveiliging.
+- GeoTOP/REGIS verticale profielintegratie nog niet toegevoegd: eerst een betrouwbare openbare bronservice en interpretatie per filterdiepte valideren.
