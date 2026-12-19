@@ -75,11 +75,10 @@ uitgebreide toetsing en rapportage worden toegevoegd.
   aan de openbare BRO-parameterlijst (momentopname 18-12-2026,
   zie https://www.bro-productomgeving.nl/bpo/latest/grondwatermonitoring/grondwatersamenstellingsonderzoek-gar/catalogus-gar/actuele-parameterlijst/parameterlijst).
   Chloride (ID 508): alleen expliciet gemeten, goedgekeurde, niet-gecensureerde
-  concentraties met herkenbare eenheid (mg/l, µg/l, g/l) worden optioneel op de
-  kaart gezet. De indicatieve indeling zoet <150, brak 150–<1000, zout ≥1000
+  concentraties met herkenbare eenheid (mg/l, µg/l, g/l) worden in het
+  geopende GAR-onderzoek geclassificeerd. De indicatieve indeling zoet <150, brak 150–<1000, zout ≥1000
   mg/l is geen emissiegrenswaarde. Verschillende filters en datums blijven apart.
-  Niet alle GAR-objecten bevatten labresultaten. De laag is geen gebiedsdekkende
-  kaart en zegt niets over concentraties op niet-bemonsterde plekken.
+  Niet alle GAR-objecten bevatten labresultaten. De GAR-laag is geen gebiedsdekkende chloridekaart en zegt niets over concentraties op niet-bemonsterde plekken.
 - Verontreinigingen: openbare provinciale bodemspoedlocaties met geregistreerd
   verspreidingsrisico (oi_bodemvisie/MapServer/44). Historisch, inclusief
   beheerste/afgehandelde locaties; niet gelijk aan grondwaterpluimen of volledig
@@ -309,3 +308,22 @@ Bron: https://www.pdok.nl/ogc-webservices/-/article/bro-milieuhygi%C3%ABnisch-bo
   eventuele lokale GWSW-import (na bevestiging). De kaartlagen blijven
   beschikbaar. Een grondwaterbeschermingsgebied kan via de bronkaart worden
   gecontroleerd; er is geen geautomatiseerde overlaptoets voor deze WMS-laag.
+
+
+### Versie 1.1
+- Rapport: kaart binnen de rioolzoekafstand van alle geraadpleegde actieve
+  leidingsegmenten (HWA/DWA/gemengd/overig), dichtstbijzijnde per type,
+  zoeklocatie, onderzoeksgebied en HHNK-watergeometrieën. Geen volledige
+  gemeentelijke dekking gegarandeerd.
+- Automatische indicatieve HWA-verkenning bij een schoonwaterroute of
+  onbekende route. Zoekt vanaf dichtstbijzijnde HWA via exacte dataset- en
+  knooppunt-ID's naar geregistreerde uitlaten/overstorten in de PDOK-uitsnede
+  (minimaal 500 m) of reeds geladen lokale GWSW-uitsnede. Geometrische overlap
+  met officiële watercategorieën en nabijheid binnen 25 m worden onderscheiden;
+  geen aannames over daadwerkelijke aansluiting, stromingsrichting of normen.
+- BRO WDM GHG, GLG, GVG: PDOK WMS v2.0, modelmediaan in cm onder maaiveld.
+  GLD-meetseries blijven beschikbaar. Voor horizontale stroming: link naar
+  TNO Grondwaterstanden-in-Beeld en lokale import van isohypsen (lijn-GeoJSON
+  WGS84; pakket/jaar verplicht). Geen automatische stromingsrichting uit
+  WDM of afzonderlijke metingen; geen automatische rapporttoetsing.
+- Losse sessiekaartlaag voor geraadpleegde GAR-chloridemetingen verwijderd; chloridewaarden blijven zichtbaar in de GAR-onderzoeken.

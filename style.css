@@ -137,3 +137,5 @@ header{min-height:70px;padding:8px 20px}
 @media(max-width:420px){.viewer-toolbar .mode-button{font-size:12px}.toolbar-actions button{font-size:11px}.toolbar-actions{gap:3px}.toolbar-actions #newCheck{max-width:90px;white-space:normal}}
 @media print{.viewer-toolbar,.step-nav,.step-footer,.result-tab-nav,#layerPanel{display:none!important}#viewer{height:auto;overflow:visible}#viewerMain{display:block;overflow:visible}#checkPanel,.workflow-content{overflow:visible;display:block}.map-area{height:350px}.source-progress{break-inside:avoid}}
 #result-sewer[data-route=vuil] .hwa-follow{display:none!important}
+
+.gw-flow-source{margin:8px 0 12px;padding:8px;border:1px solid #dce5da;border-radius:6px}.gw-flow-source summary{font-weight:600;cursor:pointer}.gw-flow-source input{margin:5px 0}

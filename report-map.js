@@ -9,8 +9,8 @@ const polygons=g=>g?.type==="Polygon"?[g.coordinates]:g?.type==="MultiPolygon"?g
 function contains(g,q){function ring(r){let inside=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>q[1])!==(b[1]>q[1])&&q[0]<(b[0]-a[0])*(q[1]-a[1])/(b[1]-a[1])+a[0])inside=!inside;}return inside;}return polygons(g).some(p=>ring(p[0])&&!p.slice(1).some(ring));}
 const bounds=pts=>pts.reduce((b,p)=>[Math.min(b[0],p[0]),Math.min(b[1],p[1]),Math.max(b[2],p[0]),Math.max(b[3],p[1])],[Infinity,Infinity,-Infinity,-Infinity]);
 function world(p){const r=Math.PI/180;return[(p[0]+180)/360,(1-Math.asinh(Math.tan(Math.max(-85,Math.min(85,p[1]))*r))/Math.PI)/2];}
-function extent(points){const a=points.filter(valid).map(world);if(!a.length)return null;const b=bounds(a),cx=(b[0]+b[2])/2,cy=(b[1]+b[3])/2,dx=Math.max(b[2]-b[0],.000003),dy=Math.max(b[3]-b[1],.000003);
- const z=Math.max(6,Math.min(19,Math.floor(Math.log2(Math.min((W-280)/(dx*TILE),(H-220)/(dy*TILE))))));const scale=TILE*2**z;const x0=cx*scale-W/2,y0=cy*scale-H/2;
+function extent(points,padX=280,padY=220){const a=points.filter(valid).map(world);if(!a.length)return null;const b=bounds(a),cx=(b[0]+b[2])/2,cy=(b[1]+b[3])/2,dx=Math.max(b[2]-b[0],.000003),dy=Math.max(b[3]-b[1],.000003);
+ const z=Math.max(6,Math.min(19,Math.floor(Math.log2(Math.min((W-padX)/(dx*TILE),(H-padY)/(dy*TILE))))));const scale=TILE*2**z;const x0=cx*scale-W/2,y0=cy*scale-H/2;
  return {z,scale,x0,y0,project:p=>{const [x,y]=world(p);return [x*scale-x0,y*scale-y0];}};
 }
 async function timedFetch(url,ms){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);try{const r=await fetch(url,{signal:c.signal});if(!r.ok)throw Error("HTTP "+r.status);return r;}finally{clearTimeout(t)}}
@@ -57,6 +57,36 @@ async function makeMap({area,wells=[],coord,trace,kind}){
  drawInfo(ctx,e,pts,source);
  return {width:W,height:H,hex:jpeg(canvas),source,outletIncluded,omitted};
 }
+const sewerColors={hem:"#1786c0",vuil:"#946024",gemengd:"#8547ab",overig:"#747d82"};
+function circlePoints(q,r){const dx=r/(111195*Math.cos(q[1]*Math.PI/180)),dy=r/111195;return Array.from({length:73},(_,i)=>[q[0]+dx*Math.cos(i*Math.PI/36),q[1]+dy*Math.sin(i*Math.PI/36)]);}
+function waterOverlay(ctx,e,pts){
+ const b=bounds(pts),dx=(b[2]-b[0])*.4+.0001,dy=(b[3]-b[1])*.4+.0001,water=window.getReportWaterGeometries?.()||{};
+ for(const [k,col] of [["aangewezen","#5b9dd9"],["niet_aangewezen","#4dcac6"]])for(const g of water[k]||[])for(const poly of polygons(g)){
+  const bb=bounds(poly.flat().filter(valid));if(bb[0]>b[2]+dx||bb[2]<b[0]-dx||bb[1]>b[3]+dy||bb[3]<b[1]-dy)continue;
+  ctx.beginPath();for(const ring of poly){ring.forEach((q,i)=>{const [x,y]=e.project(q);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.closePath()}ctx.fillStyle=col+"76";ctx.fill("evenodd");ctx.strokeStyle=col;ctx.lineWidth=2;ctx.stroke();
+ }
+}
+async function sewerMap(n,area,automatic=false){
+ const search=valid(n.point)?circlePoints(n.point,n.radius):[],a=n.autoTrace,lines=automatic?(a?.candidates||[]).flatMap(c=>c.path||[]):(n.lines||[]).flatMap(x=>x.lines),locations=automatic?(a?.candidates||[]).map(c=>c.pt):(n.rows||[]).map(c=>c.point);
+ const pts=(automatic?[a?.origin,...(a?.startLines||[]).flat(),...lines.flat(),...locations]:[...search,...lines.flat(),...locations,n.point]).filter(valid);if(!pts.length)return null;
+ const e=extent(pts,100,100),canvas=document.createElement("canvas");canvas.width=W;canvas.height=H;const ctx=canvas.getContext("2d"),source=await background(ctx,e);
+ waterOverlay(ctx,e,pts);
+ if(automatic){
+  for(const l of a.startLines||[])drawPath(ctx,l,e.project,"#214c56",11);
+  for(const l of lines)drawPath(ctx,l,e.project,"#007f87",6);
+  for(const [i,q] of locations.entries())if(valid(q)){const [x,y]=e.project(q);dot(ctx,x,y,"#ce7226",15,"diamond");ctx.font="bold 23px Arial";ctx.strokeStyle="#fff";ctx.lineWidth=5;ctx.strokeText(String(i+1),x+14,y-12);ctx.fillStyle="#442d1e";ctx.fillText(String(i+1),x+14,y-12);}
+  if(valid(a.origin))dot(ctx,...e.project(a.origin),"#343e51",12);
+ }else{
+  for(const poly of polygons(area?.geometry))polygon(ctx,poly,e.project);
+  if(search.length)drawPath(ctx,search,e.project,"#52675b",3,[10,7]);
+  for(const x of n.lines||[])if(x.nearest)for(const l of x.lines)drawPath(ctx,l,e.project,"#303a3e",11);
+  for(const x of n.lines||[])for(const l of x.lines)drawPath(ctx,l,e.project,sewerColors[x.kind]||sewerColors.overig,x.nearest?7:4);
+  for(const r of n.rows||[])if(valid(r.point))dot(ctx,...e.project(r.point),sewerColors[r.type.startsWith("Schoon")?"hem":r.type.startsWith("Vuil")?"vuil":"gemengd"],10);
+  if(valid(n.point))dot(ctx,...e.project(n.point),"#343e51",13,"diamond");
+ }
+ drawInfo(ctx,e,pts,source);
+ return {width:W,height:H,hex:jpeg(canvas),source:source+" | PDOK / RIONED, GWSW (indien geladen) | HHNK GIO"};
+}
 async function gmw(area){
  const pts=polygons(area?.geometry).flat(2).filter(valid);if(!pts.length)return {points:[],status:"Geen onderzoeksgebied geselecteerd; GMW niet opgevraagd."};
  const b=bounds(pts),points=[],seen=new Set();let url=GMW+"?"+new URLSearchParams({bbox:b.join(","),limit:1000,f:"json"}),partial=false;
@@ -67,6 +97,6 @@ async function gmw(area){
  catch(e){return {points,status:"GMW-raadpleging onvolledig of niet beschikbaar; "+points.length+" monitoringputten opgehaald."};}
 }
 async function logo(){try{const r=await timedFetch("vendor/odnhn-logo.jpg",5000),bytes=new Uint8Array(await r.arrayBuffer()),img=await createImageBitmap(new Blob([bytes],{type:"image/jpeg"}));const result={width:img.width,height:img.height,hex:Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("")};img.close?.();return result}catch(e){return null}}
-async function prepare(data){const logoTask=logo();const extra=await gmw(data.area);data.gmwStatus=extra.status;data.wells=window.WellReport.build([...(data.area?.points||[]),...extra.points],data.area?.rows||[],data.context||{});const tasks=[makeMap({area:data.area,wells:data.wells,coord:data.coord,kind:"wells"})];if(data.trace?.origin&&data.trace?.path?.length)tasks.push(makeMap({trace:data.trace,kind:"trace"}));const results=await Promise.allSettled(tasks);data.wellMap=results[0]?.status==="fulfilled"?results[0].value:null;data.traceMap=results[1]?.status==="fulfilled"?results[1].value:null;data.logo=await logoTask;return data;}
-window.ReportMaps={prepare,extent,contains,world};
+async function prepare(data){const logoTask=logo();const extra=await gmw(data.area);data.gmwStatus=extra.status;data.wells=window.WellReport.build([...(data.area?.points||[]),...extra.points],data.area?.rows||[],data.context||{});const tasks={wellMap:makeMap({area:data.area,wells:data.wells,coord:data.coord,kind:"wells"})};if(data.trace?.origin&&data.trace?.path?.length)tasks.traceMap=makeMap({trace:data.trace,kind:"trace"});if(data.sewerNearby?.point)tasks.sewerMap=sewerMap(data.sewerNearby,data.area);if(data.sewerNearby?.autoTrace?.candidates?.length)tasks.autoTraceMap=sewerMap(data.sewerNearby,data.area,true);const keys=Object.keys(tasks),results=await Promise.allSettled(Object.values(tasks));keys.forEach((k,i)=>data[k]=results[i]?.status==="fulfilled"?results[i].value:null);data.logo=await logoTask;return data;}
+window.ReportMaps={prepare,extent,contains,world,sewerMap};
 })();

@@ -7,6 +7,8 @@ const PROV="https://geoservices.noord-holland.nl/ags/rest/services/";
 const KWEL="https://image.arcgisonline.nl/arcgis/rest/services/KEA/Kwel_en_infiltratie_huidig/ImageServer";
 const ZOUT=PROV+"thematische_services/Storymaps/MapServer";
 const SPOED=PROV+"oi_op/oi_bodemvisie/MapServer/44";
+const WDM="https://service.pdok.nl/bzk/bro-grondwaterspiegeldiepte/wms/v2_0";
+const WDMLEGEND="https://service.pdok.nl/tno/bro-model-grondwaterspiegeldiepte/wms/v2_0/legend/";
 const PROTECT="https://service.pdok.nl/provincies/grondwaterbeschermingsgebieden/wms/v1_0";
 const CLASS=[["Zoet","#168ba6","< 150"],["Brak","#c49325","150 – < 1.000"],["Zout","#b53f68","≥ 1.000"]];
 const html=s=>String(s??"").replace(/[&<>"']/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[x]));
@@ -58,17 +60,15 @@ const layers=[
  {id:"zout",label:"Zoet–zoutgrensvlak (1.000 mg/l)",color:"#8abf75",desc:"Modelkaart: diepte van het grensvlak met 1.000 mg/l chloride. Geen actuele meting of indeling op een gekozen filterdiepte.",source:ZOUT+"/253",legend:"zout-legend",tile:m=>arcTile(ZOUT+"/export",{transparent:"true",layers:"show:253"},tileOpt("gwRaster","Provincie Noord-Holland / Deltares (2020)"))},
  {id:"kwel",label:"Kwel en infiltratie",color:"#e5ab64",desc:"Gemodelleerde kwel en wegzijging (mm/dag).",source:"https://www.arcgis.com/home/item.html?id=43a7fdf08ffe4f02af607bb20ea07dd0",legend:"kwel-legend",tile:m=>arcTile(KWEL+"/exportImage",{renderingRule:JSON.stringify({rasterFunction:"Kwel en infiltratie huidig"})},tileOpt("gwRaster","Klimaateffectatlas / Esri Nederland"))},
  {id:"protect",label:"Grondwaterbeschermingsgebieden",color:"#5268be",desc:"PDOK / provincies. Controleer het toepasselijke gebiedstype in de officiële bron.",source:PROTECT+"?service=WMS&request=GetCapabilities",tile:m=>L.tileLayer.wms(PROTECT,{...tileOpt("gwProtect","PDOK / provincies"),layers:"AM.DrinkingWaterProtectionArea",format:"image/png",transparent:true,version:"1.1.1"})},
+ ...[["GHG","Gemiddeld hoogste grondwaterstand"],["GLG","Gemiddeld laagste grondwaterstand"],["GVG","Gemiddelde voorjaarsgrondwaterstand"]].map(([key,label])=>({id:key.toLowerCase(),label:label+" (BRO "+key+")",color:"#659fc6",desc:"BRO WDM: langjarig gemodelleerde diepte in cm onder maaiveld (mediaan); geen actuele peilmeting of stijghoogte ten opzichte van NAP.",source:WDM+"?request=GetCapabilities&service=WMS",legendUrl:WDMLEGEND+"bro-grondwaterspiegeldieptemetingen-"+key+"/mediaan.png",tile:()=>L.tileLayer.wms(WDM,{...tileOpt("gwRaster","BRO WDM / PDOK"),layers:"bro-grondwaterspiegeldieptemetingen-"+key,styles:"mediaan",format:"image/png",transparent:true,version:"1.1.1"})})),
  {id:"gmw",label:"Peilbuizen (BRO GMW)",color:"#136e9e",collection:"gm_gmw",zoom:11,desc:"Peilbuislocaties; zoom in en klik voor kenmerken en filtergegevens.",source:PDOK+"gm_gmw"},
  {id:"gld",label:"Grondwaterstanden (BRO GLD)",color:"#318451",collection:"gm_gld",zoom:12,desc:"Grondwaterstandonderzoeken, met meetperiode, filters en bronmeetseries.",source:PDOK+"gm_gld"},
  {id:"gar",label:"Grondwaterkwaliteit (BRO GAR)",color:"#8b42a2",collection:"gm_gar",zoom:12,desc:"Onderzoeken; klik op een punt en open een onderzoek voor veld- en labanalyseresultaten, waaronder chloride indien gemeten.",source:PDOK+"gm_gar"},
- {id:"chloride",label:"Chloride – geraadpleegde GAR-metingen",color:"#c49325",desc:"Toont goedgekeurde, exact gerapporteerde chloridewaarden uit zelf geopende GAR-onderzoeken. Geen dekkende chloridekaart. Indicatieve klassen, geen lozingsnormen.",source:PARAM_SOURCE,derived:true},
  {id:"spoed",label:"Grondwaterverontreiniging – risicolocaties",color:"#b05a45",desc:"Provinciale bodemspoedlocaties met geregistreerd verspreidingsrisico. Ook beheerste en afgehandelde locaties; geen volledige of actuele grondwaterpluimenkaart.",source:SPOED,province:true}
 ];
-let map,states={},timer,paramPromise,readings=new Map();
+let map,states={},timer,paramPromise;
 function makeLegend(d,container){
- if(d.id==="chloride"){
-  for(const [name,color,range] of CLASS){const row=el("div","gw-legend-row");row.innerHTML='<i style="background:'+color+'"></i>'+html(name+" ("+range+" mg/l)");container.append(row);}
-  const clear=el("button","gw-action","Geraadpleegde metingen wissen");clear.type="button";clear.onclick=()=>{readings.clear();drawChloride();};container.append(clear);
+ if(d.legendUrl){const img=el("img");img.src=d.legendUrl;img.alt="Legenda grondwaterspiegeldiepte (cm onder maaiveld)";img.style.maxWidth="100%";img.onerror=()=>{img.replaceWith(el("small","","Legenda niet beschikbaar; raadpleeg bron."));};container.append(img);
  }else if(d.legend){
   get("data/"+d.legend+".json").then(items=>{for(const a of items){
    const row=el("div","gw-legend-row"),img=el("img");img.src="data:image/png;base64,"+a.image;img.alt="";row.append(img,document.createTextNode(a.label||""));container.append(row);
@@ -76,7 +76,7 @@ function makeLegend(d,container){
  }
 }
 function init(m){
- map=m;pane(m,"gwRaster",405);pane(m,"gwProtect",415);pane(m,"gwChloride",445);pane(m,"gwPoints",450);
+ map=m;pane(m,"gwRaster",405);pane(m,"gwProtect",415);pane(m,"gwPoints",450);
  const box=document.getElementById("gwLayers");
  for(const d of layers){
   const outer=el("div","gw-layer"),label=el("label","layer-row"),cb=el("input"),sw=el("span","swatch"),name=el("span","layer-text",d.label);
@@ -98,9 +98,27 @@ function init(m){
    if(!cb.checked){state.seq++;state.controller?.abort();map.removeLayer(group);if(!d.tile)group.clearLayers();return;}
    if(!state.loadedLegend){state.loadedLegend=true;makeLegend(d,legend);}
    group.addTo(map);
-   if(d.derived)drawChloride();else if(!d.tile)loadPoints(state);
+   if(!d.tile)loadPoints(state);
   };
  }
+ // TNO levert isohypsen per gekozen pakket en periode; geen automatische
+ // afleiding uit grondwaterspiegeldiepte of onvergelijkbare losse peilbuizen.
+ const flow=el("details","gw-flow-source"),summary=el("summary","","Grondwaterstroming / isohypsen");
+ flow.append(summary,el("p","caption","Isohypsen geven een indicatie van horizontale stroming per watervoerend pakket. Maak een kaart in Grondwaterstanden-in-Beeld, exporteer deze en zet de lijnen zo nodig in QGIS om naar GeoJSON (EPSG:4326)."));
+ const source=el("div","caption");source.innerHTML=link("https://www.grondwatertools.nl/gwsinbeeld","Open Grondwaterstanden-in-Beeld (TNO/GDN)");flow.append(source);
+ const field=el("input");field.type="text";field.placeholder="Watervoerend pakket en jaar";field.setAttribute("aria-label","Watervoerend pakket en jaar van de isohypsen");field.style.width="100%";
+ const input=el("input");input.type="file";input.accept=".json,.geojson";input.setAttribute("aria-label","Importeer isohypsen als GeoJSON WGS84");input.style.maxWidth="100%";
+ const status=el("p","caption","Geen isohypsen geïmporteerd."),clear=el("button","secondary wide","Wis isohypsen");clear.type="button";const imported=L.layerGroup().addTo(map);
+ flow.append(field,input,status,clear);box.after(flow);
+ clear.onclick=()=>{imported.clearLayers();input.value="";status.textContent="Geen isohypsen geïmporteerd.";};
+ input.onchange=async()=>{const f=input.files?.[0];if(!f)return;const meta=field.value.trim();if(!meta){status.textContent="Vul eerst het watervoerend pakket en jaar in.";input.value="";return;}try{
+  if(f.size>20*1024*1024)throw Error("Bestand groter dan 20 MB");const fc=JSON.parse(await f.text());if(fc.type!=="FeatureCollection"||!Array.isArray(fc.features))throw Error("Kies een GeoJSON FeatureCollection");
+  const valid=q=>Array.isArray(q)&&Number.isFinite(q[0])&&Number.isFinite(q[1])&&q[0]>=2&&q[0]<=9&&q[1]>=50&&q[1]<=56;
+  const features=fc.features.filter(x=>{const g=x.geometry,ls=g?.type==="LineString"?[g.coordinates]:g?.type==="MultiLineString"?g.coordinates:[];return ls.length&&ls.every(l=>l.length>1&&l.every(valid));});
+  if(!features.length||features.length!==fc.features.length)throw Error("Alle objecten moeten lijnen in WGS84 (EPSG:4326, Nederland) zijn.");
+  const layer=L.geoJSON({type:"FeatureCollection",features},{pane:"gwProtect",style:{color:"#9d2388",weight:2.5,opacity:.9},onEachFeature:(f,l)=>{const a=f.properties||{},labels=Object.entries(a).slice(0,12).map(([k,v])=>kv(k,String(v))).join("");l.bindPopup("<strong>Geïmporteerde isohypse</strong>"+kv("Pakket / jaar",meta)+labels);}});
+  imported.clearLayers();layer.addTo(imported);map.fitBounds(layer.getBounds(),{padding:[25,25],maxZoom:17});status.textContent=features.length+" isohypsen · "+meta+" · lokaal bestand; controleer herkomst, stijghoogte en peildatum.";
+ }catch(e){status.textContent="Import mislukt: "+e.message;}finally{input.value="";}};
  map.on("moveend",()=>{clearTimeout(timer);timer=setTimeout(()=>{for(const s of Object.values(states))if(s.cb.checked&&s.d.collection)loadPoints(s);},250);});
 }
 async function loadPoints(s){
@@ -207,27 +225,7 @@ async function showGAR(area,p,latlng,tubeUrl){
    return '<tr><td>'+html(info?.name||"Parameter "+r.id)+'<small>'+html(r.type+" · ID "+r.id)+'</small></td><td>'+value+extra+(cls?'<small style="color:'+cls[1]+'">'+html(cls[0])+'</small>':"")+'</td><td>'+html(r.qc||"Onbekend")+'</td></tr>';
   }).join("")+'</tbody></table>':'<p>Geen meetresultaten in dit BRO-object gevonden.</p>')+
   '<p class="caption">Bron: '+link(PARAM_SOURCE,"BRO-parameterlijst")+'. Waarden, eenheden en kwaliteitsstatus zijn uit het BRO-object overgenomen. Geen emissietoetsing.</p>';
- const chloride=rows.filter(r=>chlorideMg(r)!==null);
- if(chloride.length){
-  readings.set(p.bro_id,{p,tube,ref,latlng,rows:chloride});if(states.chloride.cb.checked)drawChloride();
-  const button=el("button","gw-action","Toon geraadpleegde chloridewaarden op de kaart");button.type="button";button.onclick=()=>{const s=states.chloride;if(!s.cb.checked){s.cb.checked=true;s.cb.onchange();}else drawChloride();};area.append(button);
- }else area.append(el("p","caption","Geen goedgekeurde, ongekwalificeerde chloridewaarde met ondersteunde eenheid gevonden. Dit betekent niet dat chloride afwezig is."));
-}
-function drawChloride(){
- const s=states.chloride;s.group.clearLayers();
- if(!s.cb.checked)return;
- let grouped=new Map();
- for(const r of readings.values()){
-  const key=r.latlng.join(",");if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(r);
- }
- for(const items of grouped.values()){
-  const obs=items.flatMap(item=>item.rows.map(row=>({item,n:chlorideMg(row)})));
-  const classes=new Set(obs.map(x=>classify(x.n)[0]));
-  const color=classes.size===1?classify(obs[0].n)[1]:"#635376";
-  const m=L.circleMarker(items[0].latlng,{pane:"gwChloride",radius:11,color,weight:4,fillColor:color,fillOpacity:.55,bubblingMouseEvents:false});
-  m.bindTooltip("Chloride · "+obs.length+" geraadpleegde meting(en)").bindPopup(()=>{const e=el("div","gw-popup");e.innerHTML='<h3>Geraadpleegde chloridewaarden</h3>'+obs.map(({item,n})=>'<div class="gw-tube">'+kv("Chloride",number(n)+" mg/l – "+classify(n)[0])+kv("Monstername",date(item.p.sampling_date_time))+kv("BRO-ID",item.p.bro_id)+(item.tube?tubeHTML(item.tube,item.ref):"")+'</div>').join("")+'<p class="caption">Verschillende monsterdata en filters kunnen verschillende klassen hebben. Zonder metingen geen uitspraak.</p>';return e;},{maxHeight:390,maxWidth:360}).addTo(s.group);
- }
- s.status.textContent=readings.size?readings.size+" geraadpleegde GAR-onderzoeken.":"Open een GAR-onderzoek om chloridewaarden te laden.";
+ if(!rows.some(r=>chlorideMg(r)!==null))area.append(el("p","caption","Geen goedgekeurde, exact gerapporteerde chloridewaarde met ondersteunde eenheid gevonden. Dit betekent niet dat chloride afwezig is."));
 }
 window.initGroundwater=init;
 })();
