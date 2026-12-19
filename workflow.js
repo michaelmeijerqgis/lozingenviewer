@@ -139,7 +139,7 @@ function init(o){
  $("modeCheck").onclick=()=>setMode("check");$("modeMap").onclick=()=>setMode("map");
  $("newCheck").onclick=()=>{if((ran||hasArea()||opts.location().outlet||opts.location().work||$("projectRef").value)&&!confirm("De huidige lozingscheck resetten? Alle ingevoerde gegevens en resultaten worden gewist."))return;ran=false;current=null;category="streef";filter="";signal="above";page=0;opts.reset();syncFilters();setMode("check");showTab("summary");showStep(1);$("reportStatus").textContent="";};
  document.querySelectorAll("[data-step]").forEach(b=>b.onclick=()=>showStep(+b.dataset.step));document.querySelectorAll("[data-result]").forEach(b=>b.onclick=()=>showTab(b.dataset.result));
- for(const id of ["activity","route","flow","hours","drainage","depth","studyFrom","studyFallback"])$(id).addEventListener("change",refresh);
+ for(const id of ["activity","route","flow","hours","durationUnit","drainage","depth","studyFrom","studyFallback"])$(id).addEventListener("change",refresh);
  setupTests();showTab("summary");showStep(1);refresh();
 }
 window.Workflow={init,refresh,restore:()=>{ran=false;current=null;setMode("check");showTab("summary");showStep(1);},isMapMode:()=>mode==="map",canPickSewer:()=>mode==="check"&&step===3&&tab==="sewer"};

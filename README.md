@@ -400,3 +400,7 @@ Bron: https://www.pdok.nl/ogc-webservices/-/article/bro-milieuhygi%C3%ABnisch-bo
 ## Versie 1.8.3 — rapportlegenda
 
 - Rioleringskaart met afzonderlijke legenda voor stelsels, zoeklocatie, zoekafstand, dichtstbijzijnde leiding, onderzoeksgebied en HHNK-watercategorieën (PDF en Word). De grondwaterkwaliteitskaart groepeert overige onzekere vergelijkingen op de kaart onder Geen eenduidige beoordeling; de oorspronkelijke signalering blijft in de toetsing en tabellen staan.
+
+## Versie 1.8.4 — lozingsduur
+
+- Lozingsduur kan in uren of dagen worden ingevoerd. Voor volume, duurafhankelijke signalen en stoffenvracht geldt 1 dag = 24 uur (continu lozen). Het rapport bewaart de gekozen eenheid en toont bij dagen ook het equivalente aantal uren. Nieuwe dossierbestanden bewaren de eenheid; oudere dossiers zonder eenheid worden als uren geïnterpreteerd.

@@ -32,9 +32,9 @@ async function initMap(){
  $("sourceOpen").onclick=e=>{e.preventDefault();$("sources").showModal()};$("sourceClose").onclick=()=>$("sources").close();
  $("print").onclick=()=>window.PreviewLozingReport?.(buildReportData());$("reportPreview").onclick=()=>window.PreviewLozingReport?.(buildReportData());$("reportDownload").onclick=()=>window.DownloadLozingReport?.(buildReportData());$("searchForm").addEventListener("submit",searchAddress);
  $("route").addEventListener("change",()=>{if(!["hem","unknown"].includes($("route").value))window.clearSewerTrace?.();if(!["hem","vuil","unknown"].includes($("route").value))window.SewerNearby?.clear();window.Workflow?.refresh();});
- ["activity","route","flow","hours","drainage","depth"].forEach(id=>$(id).addEventListener("input",renderAssessment));
+ ["activity","route","flow","hours","durationUnit","drainage","depth"].forEach(id=>$(id).addEventListener("input",renderAssessment));
  window.Workflow?.init({map,context:assessmentContext,location:()=>({outlet:selected,work:workLocation,surface:getLocation(),sources:Object.keys(data).length}),clearOutlet,reset:resetCheck,report:buildReportData});
- window.AssistPlus?.init({location:()=>({outlet:selected,reference:flowReference()}),water:()=>Object.fromEntries(defs.map(d=>[d.key,data[d.key]?.map(f=>f.geometry)])),waterVersion:()=>Object.keys(data).length,context:assessmentContext,save:saveCheckState,validate:validateCheckState,restore:restoreCheckState});
+ window.AssistPlus?.init({location:()=>({outlet:selected,reference:flowReference()}),water:()=>Object.fromEntries(defs.map(d=>[d.key,data[d.key]?.map(f=>f.geometry)])),waterVersion:()=>Object.keys(data).length,context:assessmentContext,durationHours:getDurationHours,save:saveCheckState,validate:validateCheckState,restore:restoreCheckState});
  $("reportWord").onclick=()=>window.DownloadLozingWord?.(buildReportData());
  await Promise.all([
  fetchJSON("data/manifest.json").then(x=>{manifest=x;renderSources()}).catch(()=>{}),
@@ -79,7 +79,7 @@ function resetCheck(){
  addressSeq++;window.FlowCheck?.clear(); window.cancelAreaSelection?.();window.cancelSewerSelection?.();window.clearSewerTrace?.();window.SewerNearby?.clear();clearOutlet();
  if(searchMarker){map.removeLayer(searchMarker);searchMarker=null;}workLocation=null;map.closePopup();
  $("projectRef").value="";$("address").value="";$("searchResults").replaceChildren();$("workLocation").textContent="Zoek bovenaan een adres of navigeer naar het werkgebied.";
- $("activity").value="ont";$("route").value="unknown";$("flow").value=$("hours").value="";$("drainage").value="unknown";$("depth").value="both";
+ $("activity").value="ont";$("route").value="unknown";$("flow").value=$("hours").value="";$("durationUnit").value="hours";$("drainage").value="unknown";$("depth").value="both";
  $("nearestRadius").value="250";$("traceRadius").value="500";$("traceListRadius").value="100";$("analysisFilter").value="";
  window.resetAreaCheck?.();window.AssistPlus?.clear();renderLocation();renderAssessment();if(layers.beheergebied)map.fitBounds(layers.beheergebied.getBounds(),{padding:[20,20]});
 }
@@ -101,9 +101,10 @@ function bindLayerGroup(masterId,containerId){
  master.onchange=()=>{const on=master.checked;for(const cb of boxes())if(cb.checked!==on)cb.click();update();};
  container.addEventListener("change",update);new MutationObserver(update).observe(container,{childList:true,subtree:true,attributes:true,attributeFilter:["disabled"]});update();return update;
 }
+function getDurationHours(){const n=inputNum("hours");if(n===null)return null;const h=n*($("durationUnit")?.value==="days"?24:1);return Number.isFinite(h)?h:null;}
 function assessmentContext(){const s=getLocation();return {act:$("activity").value,route:$("route").value,cat:category(s),s,norms,depth:$("depth")?.value||"both",drain:$("drainage").value};}
 function renderAssessment(){
- const act=$("activity").value,route=$("route").value,drain=$("drainage").value,flow=inputNum("flow"),hours=inputNum("hours"),s=getLocation(),cat=category(s);
+ const act=$("activity").value,route=$("route").value,drain=$("drainage").value,flow=inputNum("flow"),hours=getDurationHours(),s=getLocation(),cat=category(s);
  $("drainage").disabled=act!=="ont";$("drainageField").hidden=act!=="ont";
  let out="";
  if(!selected)out+=rule("Lozingspunt niet opgegeven","De toetsing van grondwatergegevens kan doorgaan. De feitelijke aansluiting, uitmonding en watercategorie zijn niet vastgesteld; een eventuele zoeklocatie is uitsluitend indicatief.",true);
@@ -158,13 +159,13 @@ function buildReportData(){
  const area=window.getAreaReport?.()||{rows:[],status:"Niet beschikbaar"};
  const result=[...$("assessment").querySelectorAll(".rule")].map(n=>({title:n.querySelector("strong")?.textContent||"Resultaat",text:n.querySelector("p")?.textContent||""}));
  const locations=[...$("location").querySelectorAll(".loc-row")].map(n=>[n.querySelector("span")?.textContent,n.querySelector("strong")?.textContent]);
- return {plus:window.AssistPlus?.report(assessmentContext(),area),flowSituation:window.FlowCheck?.report()||null,workLocation:workLocation?.label||null,sewerNearby:["hem","vuil","unknown"].includes($("route").value)?window.SewerNearby?.report()||null:null,trace:["hem","unknown"].includes($("route").value)?window.getSewerTraceReport?.()||null:null,date:new Date().toLocaleString("nl-NL",{timeZone:"Europe/Amsterdam"}),project:$("projectRef").value.trim(),activity:opt("activity"),route:opt("route"),drainage:opt("drainage"),depth:opt("depth"),flow:$("flow").value,hours:$("hours").value,coord:selected?[selected.lng,selected.lat]:null,locations,context:assessmentContext(),result,area,law,legalLabel:category(getLocation()),officialNorms:norms,ruleTable:[...$("assessment").querySelectorAll(".norms tbody tr")].map(n=>[...n.cells].map(c=>c.textContent))};
+ return {plus:window.AssistPlus?.report(assessmentContext(),area),flowSituation:window.FlowCheck?.report()||null,workLocation:workLocation?.label||null,sewerNearby:["hem","vuil","unknown"].includes($("route").value)?window.SewerNearby?.report()||null:null,trace:["hem","unknown"].includes($("route").value)?window.getSewerTraceReport?.()||null:null,date:new Date().toLocaleString("nl-NL",{timeZone:"Europe/Amsterdam"}),project:$("projectRef").value.trim(),activity:opt("activity"),route:opt("route"),drainage:opt("drainage"),depth:opt("depth"),flow:$("flow").value,hours:getDurationHours()??"",durationValue:inputNum("hours")??"",durationUnit:$("durationUnit").value,coord:selected?[selected.lng,selected.lat]:null,locations,context:assessmentContext(),result,area,law,legalLabel:category(getLocation()),officialNorms:norms,ruleTable:[...$("assessment").querySelectorAll(".norms tbody tr")].map(n=>[...n.cells].map(c=>c.textContent))};
 }
 
-const checkFields=["projectRef","activity","route","flow","hours","drainage","depth","nearestRadius","traceRadius","traceListRadius","address"];
+const checkFields=["projectRef","activity","route","flow","hours","durationUnit","drainage","depth","nearestRadius","traceRadius","traceListRadius","address"];
 function saveCheckState(){return {fields:Object.fromEntries(checkFields.map(id=>[id,$(id).value])),area:window.areaState?.(),outlet:selected?{lat:selected.lat,lng:selected.lng}:null,work:workLocation};}
 function validLocation(p){return !p||Number.isFinite(p.lat)&&Number.isFinite(p.lng)&&p.lat>=50&&p.lat<=55&&p.lng>=2&&p.lng<=9;}
-function validateCheckState(x){return x.fields&&typeof x.fields==="object"&&Object.values(x.fields).every(v=>typeof v==="string"&&v.length<10000)&&validLocation(x.outlet)&&validLocation(x.work)&&(!x.area?.geometry||window.areaGeometryValid?.(x.area.geometry))&&(!x.area?.excluded||Array.isArray(x.area.excluded))&&(!x.area?.periodStart||/^\d{4}-\d{2}-\d{2}$/.test(x.area.periodStart));}
+function validateCheckState(x){return x.fields&&typeof x.fields==="object"&&(!("durationUnit" in x.fields)||["hours","days"].includes(x.fields.durationUnit))&&Object.values(x.fields).every(v=>typeof v==="string"&&v.length<10000)&&validLocation(x.outlet)&&validLocation(x.work)&&(!x.area?.geometry||window.areaGeometryValid?.(x.area.geometry))&&(!x.area?.excluded||Array.isArray(x.area.excluded))&&(!x.area?.periodStart||/^\d{4}-\d{2}-\d{2}$/.test(x.area.periodStart));}
 function restoreCheckState(x){resetCheck();for(const id of checkFields){const n=$(id),v=x.fields[id];if(typeof v==="string"&&(n.tagName!=="SELECT"||[...n.options].some(o=>o.value===v)))n.value=v;}
  if(x.work){workLocation={lat:x.work.lat,lng:x.work.lng,label:String(x.work.label||"Opgeslagen zoeklocatie")};$("workLocation").textContent=workLocation.label;searchMarker=L.circleMarker([workLocation.lat,workLocation.lng],{radius:6,color:"#fff",weight:2,fillColor:"#5268be",fillOpacity:1}).bindTooltip("Zoeklocatie").addTo(map);map.setView([workLocation.lat,workLocation.lng],17);}
  window.restoreAreaState?.(x.area);if(x.outlet)selectPoint(L.latLng(x.outlet.lat,x.outlet.lng));window.Workflow?.restore();renderLocation();renderAssessment();}

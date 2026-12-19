@@ -93,7 +93,12 @@ function createPdf(data,blocks=null){
  newPage();capture("heading",{text:"Rapport locatie en grondwaterkwaliteit"});text(M,y,"Rapport locatie en grondwaterkwaliteit",15,true,C.ink);y+=23;kv("Datum / tijd",data.date);if(data.project)kv("Zaaknummer / project",data.project);
  subheading("Uitgangspunten");
  kv("Activiteit",data.activity);kv("Lozingsroute",data.route);if(ctx.act==="ont")kv("Type drainage",data.drainage);
- kv("Debiet",data.flow!==""?data.flow+" m³/u":"Onbekend");kv("Duur",data.hours!==""?data.hours+" uur":"Onbekend");if(data.flow!==""&&data.hours!==""&&Number.isFinite(+data.flow*+data.hours)&&+data.flow>=0&&+data.hours>=0)kv("Totaal volume",new Intl.NumberFormat("nl-NL",{maximumFractionDigits:2}).format(+data.flow*+data.hours)+" m³");
+ kv("Debiet",data.flow!==""?data.flow+" m³/u":"Onbekend");
+ const fmtDuration=v=>new Intl.NumberFormat("nl-NL",{maximumFractionDigits:6}).format(+v);
+ const h=data.hours,validDuration=h!==""&&h!=null&&Number.isFinite(+h)&&+h>=0;
+ const entered=data.durationValue,days=data.durationUnit==="days"&&entered!==""&&entered!=null&&Number.isFinite(+entered)&&+entered>=0;
+ kv("Duur",validDuration?(days?fmtDuration(entered)+(+entered===1?" dag":" dagen")+" ("+fmtDuration(h)+" uur)":fmtDuration(h)+" uur"):"Onbekend");
+ if(data.flow!==""&&data.flow!=null&&validDuration&&Number.isFinite(+data.flow*+h)&&+data.flow>=0)kv("Totaal volume",new Intl.NumberFormat("nl-NL",{maximumFractionDigits:2}).format(+data.flow*+h)+" m³");
  kv("Streefwaarden",data.depth);
  subheading("Locatie en onderzoeksgebied");
  if(data.workLocation)kv("Zoeklocatie (indicatief)",data.workLocation);
