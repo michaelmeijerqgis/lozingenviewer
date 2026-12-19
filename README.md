@@ -396,3 +396,7 @@ Bron: https://www.pdok.nl/ogc-webservices/-/article/bro-milieuhygi%C3%ABnisch-bo
 ## Versie 1.8.2 — reset
 
 - De knop Nieuwe check in de bovenbalk is vervangen door Reset bij de beoordelingsresultaten, direct boven de rapportdownload. Reset wist na bevestiging de huidige check en keert terug naar de locatiekeuze.
+
+## Versie 1.8.3 — rapportlegenda
+
+- Rioleringskaart met afzonderlijke legenda voor stelsels, zoeklocatie, zoekafstand, dichtstbijzijnde leiding, onderzoeksgebied en HHNK-watercategorieën (PDF en Word). De grondwaterkwaliteitskaart groepeert overige onzekere vergelijkingen op de kaart onder Geen eenduidige beoordeling; de oorspronkelijke signalering blijft in de toetsing en tabellen staan.

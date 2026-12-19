@@ -31,18 +31,19 @@ function drawInfo(ctx,e,points,source){
 }
 function drawWells(ctx,e,wells){
  const markers=wells.filter(w=>valid(w.xy)).map(w=>({w,xy:e.project(w.xy)}));
- const order={above:0,uncertain:1,limit_high:2,below:3,none:4};markers.sort((a,b)=>order[a.w.state]-order[b.w.state]);
+ const colorFor=state=>window.WellReport.COLORS[state==="uncertain"?"none":state];
+ const order={above:0,limit_high:1,below:2,uncertain:3,none:4};markers.sort((a,b)=>order[a.w.state]-order[b.w.state]);
  const groups=[];for(const m of markers){let g=groups.find(g=>Math.hypot(g.xy[0]-m.xy[0],g.xy[1]-m.xy[1])<17);if(!g){g={xy:m.xy,list:[]};groups.push(g)}g.list.push(m);}
  const occupied=[{x:0,y:0,w:210,h:90},{x:W-90,y:0,w:90,h:110},{x:0,y:H-65,w:W,h:65}];let omitted=0;
  // Eerst alle werkelijke locaties tekenen, dan de labels waar ruimte is.
- for(const m of markers.slice().reverse())dot(ctx,m.xy[0],m.xy[1],window.WellReport.COLORS[m.w.state],m.w.state==="above"?11:9,m.w.source==="GMW"?"diamond":"circle");
+ for(const m of markers.slice().reverse())dot(ctx,m.xy[0],m.xy[1],colorFor(m.w.state),m.w.state==="above"?11:9,m.w.source==="GMW"?"diamond":"circle");
  for(const g of groups){const [x,y]=g.xy,items=g.list.map(m=>m.w),max=items[0],codes=items.slice(0,3).map(w=>w.code).join(", ")+(items.length>3?" +"+(items.length-3):"");
   let substances=[...new Set(items.flatMap(w=>w.substances))],label=codes;
   if(substances.length){let s=substances.slice(0,2).join(", ");if(s.length>34)s=s.slice(0,31)+"…";label+=": "+s+(substances.length>2?" +"+(substances.length-2):"");}
   ctx.font="bold 22px Arial";let width=Math.ceil(ctx.measureText(label).width+18),h=32;
   function place(){for(const [dx,dy] of [[15,-38],[15,9],[-width-15,-38],[-width-15,9],[-width/2,-55],[-width/2,24],[35,-60],[35,42],[-width-35,-60],[-width-35,42]]){const b={x:x+dx,y:y+dy,w:width,h};if(b.x<8||b.y<8||b.x+b.w>W-8||b.y+b.h>H-62||occupied.some(o=>b.x<o.x+o.w+4&&b.x+b.w+4>o.x&&b.y<o.y+o.h+4&&b.y+b.h+4>o.y))continue;return b;}return null;}
   let box=place();if(!box&&label!==codes){label=codes;width=Math.ceil(ctx.measureText(label).width+18);box=place();}
-  if(!box){omitted+=items.length;continue;}occupied.push(box);ctx.strokeStyle="#344e42";ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(Math.max(box.x,Math.min(x,box.x+box.w)),Math.max(box.y,Math.min(y,box.y+box.h)));ctx.stroke();ctx.fillStyle="#fffffff2";ctx.fillRect(box.x,box.y,box.w,box.h);ctx.strokeStyle=window.WellReport.COLORS[max.state];ctx.strokeRect(box.x,box.y,box.w,box.h);ctx.fillStyle="#20372e";ctx.fillText(label,box.x+9,box.y+23);
+  if(!box){omitted+=items.length;continue;}occupied.push(box);ctx.strokeStyle="#344e42";ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(Math.max(box.x,Math.min(x,box.x+box.w)),Math.max(box.y,Math.min(y,box.y+box.h)));ctx.stroke();ctx.fillStyle="#fffffff2";ctx.fillRect(box.x,box.y,box.w,box.h);ctx.strokeStyle=colorFor(max.state);ctx.strokeRect(box.x,box.y,box.w,box.h);ctx.fillStyle="#20372e";ctx.fillText(label,box.x+9,box.y+23);
  }
  return omitted;
 }
