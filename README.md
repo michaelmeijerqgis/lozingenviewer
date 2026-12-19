@@ -350,3 +350,13 @@ Bron: https://www.pdok.nl/ogc-webservices/-/article/bro-milieuhygi%C3%ABnisch-bo
   en een kaart met regionale isohypsen, pijlen en (indien beschikbaar)
   gebruikte BRO-peilbuizen. Geen bewijs voor werkelijke stroombanen,
   contaminanttransport of invloed van tijdelijke bemaling.
+
+
+### Versie 1.3
+- Isohypsen worden op het kaartvenster afgesneden, ook als beide eindpunten
+  van een lijnsegment buiten beeld liggen. Boven raster- en waterlagen
+  met duidelijkere lijnstijl; status vermeldt ontbrekende lokale dekking.
+- Kleinere, zoomafhankelijke pijlen op de kaart en in het rapport. De
+  stromingskaart in het PDF-rapport zoomt in op de onderzoekslocatie,
+  met behoud van onderzoeksgebied en gebruikte BRO-meetpunten.
+- Rapport: 'Beschikbare bodemonderzoeken' en bronstatistieken onder de tabel.

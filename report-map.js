@@ -87,25 +87,26 @@ async function sewerMap(n,area,automatic=false){
  drawInfo(ctx,e,pts,source);
  return {width:W,height:H,hex:jpeg(canvas),source:source+" | PDOK / RIONED, GWSW (indien geladen) | HHNK GIO"};
 }
+function viewportBounds(e){const inverse=(x,y)=>[x/e.scale*360-180,Math.atan(Math.sinh(Math.PI*(1-2*y/e.scale)))*180/Math.PI];const a=inverse(e.x0,e.y0+H),b=inverse(e.x0+W,e.y0);return [a[0],a[1],b[0],b[1]];}
 async function flowMap(s,area,wells=[]){
  const F=window.FlowModel;if(!F||!valid(s.point))return null;
  const layer=[2,3,1].find(k=>s.model?.some(m=>m.layer===k&&m.head!=null));if(!layer)return null;
- const d=await F.load(layer),local=s.local?.results?.find(x=>x.layer===layer),pts=[...circlePoints(s.point,2000),s.point],e=extent(pts,100,100),canvas=document.createElement("canvas");canvas.width=W;canvas.height=H;
- const ctx=canvas.getContext("2d"),source=await background(ctx,e),bb=bounds(circlePoints(s.point,3500)),col=F.COLORS[layer],labelled=[];
+ const d=await F.load(layer),local=s.local?.results?.find(x=>x.layer===layer),pts=[...circlePoints(s.point,850),s.point,...polygons(area?.geometry).flat(2),...(local?.rows||[]).map(r=>r.xy)].filter(valid),e=extent(pts,100,100),canvas=document.createElement("canvas");canvas.width=W;canvas.height=H;
+ const ctx=canvas.getContext("2d"),source=await background(ctx,e),bb=viewportBounds(e),col=F.COLORS[layer],labelled=[],metersPerPixel=40075016.7*Math.cos(s.point[1]*Math.PI/180)/e.scale;
  for(const l of F.contours(d,bb)){
-  drawPath(ctx,l.coords,e.project,col,2.4,[11,6]);
-  const xy=l.coords.map(e.project).find(([x,y])=>x>200&&x<W-110&&y>95&&y<H-100&&!labelled.some(p=>Math.hypot(p[0]-x,p[1]-y)<125));
+  drawPath(ctx,l.coords,e.project,"#ffffff",5);drawPath(ctx,l.coords,e.project,col,3,[11,6]);
+  const pp=l.coords.map(e.project),candidates=pp.flatMap((p,i)=>i?[[ (p[0]+pp[i-1][0])/2,(p[1]+pp[i-1][1])/2 ],p]:[p]);const xy=candidates.find(([x,y])=>x>200&&x<W-110&&y>95&&y<H-100&&!labelled.some(p=>Math.hypot(p[0]-x,p[1]-y)<125));
   if(xy){labelled.push(xy);ctx.font="bold 21px Arial";ctx.strokeStyle="#fff";ctx.lineWidth=5;ctx.strokeText(l.head+" m",xy[0],xy[1]);ctx.fillStyle=col;ctx.fillText(l.head+" m",xy[0],xy[1]);}
  }
- for(const a of F.arrows(d,bb,2))for(const l of F.arrowLines(a.xy,a.angle,220))drawPath(ctx,l,e.project,col,4);
+ for(const a of F.arrows(d,bb,2))for(const l of F.arrowLines(a.xy,a.angle,Math.min(145,32*metersPerPixel)))drawPath(ctx,l,e.project,col,3);
  drawPath(ctx,circlePoints(s.point,2000),e.project,"#55635b",2,[8,9]);
  for(const poly of polygons(area?.geometry))polygon(ctx,poly,e.project);
  for(const w of wells)if(valid(w.xy)&&Math.hypot(...F.toRD(w.xy).map((v,i)=>v-F.toRD(s.point)[i]))<=2000&&w.source!=="GMW")dot(ctx,...e.project(w.xy),window.WellReport?.COLORS[w.state]||"#65706a",8);
  for(const r of local?.rows||[])dot(ctx,...e.project(r.xy),"#9c347e",11,"diamond");
- if(local?.angle!=null)for(const l of F.arrowLines(s.point,local.angle,600)){drawPath(ctx,l,e.project,"#fff",12);drawPath(ctx,l,e.project,"#9c347e",8);}
+ if(local?.angle!=null)for(const l of F.arrowLines(s.point,local.angle,Math.min(360,50*metersPerPixel))){drawPath(ctx,l,e.project,"#fff",9);drawPath(ctx,l,e.project,"#9c347e",5);}
  dot(ctx,...e.project(s.point),"#343e51",10,"diamond");
  drawInfo(ctx,e,pts,source);
- return {width:W,height:H,hex:jpeg(canvas),source:source+" | TNO-GDN / NHI-LHM, BRO GLD (indien bruikbaar)",layer,label:F.LABELS[layer]};
+ return {width:W,height:H,hex:jpeg(canvas),source:source+" | TNO-GDN / NHI-LHM, BRO GLD (indien bruikbaar)",layer,label:F.LABELS[layer],zoom:e.z};
 }
 async function gmw(area){
  const pts=polygons(area?.geometry).flat(2).filter(valid);if(!pts.length)return {points:[],status:"Geen onderzoeksgebied geselecteerd; GMW niet opgevraagd."};

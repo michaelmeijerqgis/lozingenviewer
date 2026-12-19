@@ -23,15 +23,49 @@ function sample(d,xy){const [i,j]=cell(d,toRD(xy)),h=value(d,i,j),top=value(d,i,
  return {layer:d.layer,head:h,top,bottom,angle,gradient:grad===null?null:grad*1000,compass:angle===null?null:compass(angle)};}
 function assign(ds,xy,top,bot){if(!Number.isFinite(top)||!Number.isFinite(bot)||top<bot)return null;const matches=ds.map(d=>sample(d,xy)).filter(s=>s&&s.top-s.bottom>=.25&&top<=s.top-.05&&bot>=s.bottom+.05);return matches.length===1?matches[0].layer:null;}
 function arrow(d,i,j){const p=wgs(center(d,i,j)),s=sample(d,p);return s&&s.angle!==null?{...s,xy:p}:null;}
-function arrows(d,bbox,spacing=4){const a=toRD([bbox[0],bbox[1]]),b=toRD([bbox[2],bbox[3]]),[i0,j1]=cell(d,a),[i1,j0]=cell(d,b);const st=Math.max(1,Math.ceil(spacing));const out=[];for(let j=Math.max(1,Math.floor(j0/st)*st);j<=Math.min(d.rows-2,j1+st);j+=st)for(let i=Math.max(1,Math.floor(i0/st)*st);i<=Math.min(d.cols-2,i1+st);i+=st){const x=arrow(d,i,j);if(x&&x.xy[0]>=bbox[0]&&x.xy[0]<=bbox[2]&&x.xy[1]>=bbox[1]&&x.xy[1]<=bbox[3])out.push(x);}return out;}
-function contours(d,bbox){return d.contours.map(([head,ls])=>({head,coords:ls.map(wgs)})).filter(l=>!bbox||l.coords.some(p=>p[0]>=bbox[0]-.01&&p[0]<=bbox[2]+.01&&p[1]>=bbox[1]-.01&&p[1]<=bbox[3]+.01));}
+// Use all four geographic corners; RD axes are rotated relative to WGS84.
+function gridBounds(d,bbox){
+ const ids=[[bbox[0],bbox[1]],[bbox[0],bbox[3]],[bbox[2],bbox[1]],[bbox[2],bbox[3]]].map(p=>cell(d,toRD(p)));
+ return [Math.min(...ids.map(p=>p[0])),Math.min(...ids.map(p=>p[1])),Math.max(...ids.map(p=>p[0])),Math.max(...ids.map(p=>p[1]))];
+}
+function arrows(d,bbox,spacing=4){const [i0,j0,i1,j1]=gridBounds(d,bbox),st=Math.max(1,Math.ceil(spacing)),out=[];for(let j=Math.max(st,Math.floor(j0/st)*st);j<=Math.min(d.rows-2,j1+st);j+=st)for(let i=Math.max(st,Math.floor(i0/st)*st);i<=Math.min(d.cols-2,i1+st);i+=st){const x=arrow(d,i,j);if(x&&x.xy[0]>=bbox[0]&&x.xy[0]<=bbox[2]&&x.xy[1]>=bbox[1]&&x.xy[1]<=bbox[3])out.push(x);}return out;}
+const contourCache=new WeakMap();
+function preparedContours(d){
+ if(!contourCache.has(d))contourCache.set(d,d.contours.map(([head,ls])=>{const coords=ls.map(wgs),bbox=coords.reduce((b,p)=>[Math.min(b[0],p[0]),Math.min(b[1],p[1]),Math.max(b[2],p[0]),Math.max(b[3],p[1])],[Infinity,Infinity,-Infinity,-Infinity]);return {head,coords,bbox};}));return contourCache.get(d);
+}
+// Liang–Barsky segment clipping. A line crossing a map window must not be
+// discarded merely because every stored vertex is outside that window.
+function clipSegment(a,b,box){
+ const dx=b[0]-a[0],dy=b[1]-a[1],p=[-dx,dx,-dy,dy],q=[a[0]-box[0],box[2]-a[0],a[1]-box[1],box[3]-a[1]];
+ let t0=0,t1=1;for(let i=0;i<4;i++){if(p[i]===0){if(q[i]<0)return null;continue;}const t=q[i]/p[i];if(p[i]<0)t0=Math.max(t0,t);else t1=Math.min(t1,t);if(t0>t1)return null;}
+ return [[a[0]+t0*dx,a[1]+t0*dy],[a[0]+t1*dx,a[1]+t1*dy]];
+}
+function contours(d,bbox){
+ const all=preparedContours(d);if(!bbox)return all.map(({head,coords})=>({head,coords}));const out=[];
+ for(const l of all){const b=l.bbox;if(b[0]>bbox[2]||b[1]>bbox[3]||b[2]<bbox[0]||b[3]<bbox[1])continue;
+  let part=[];const flush=()=>{if(part.length>1)out.push({head:l.head,coords:part});part=[];};
+  for(let i=1;i<l.coords.length;i++){const c=clipSegment(l.coords[i-1],l.coords[i],bbox);if(!c){flush();continue;}const last=part.at(-1),start=c[0],end=c[1];if(!last||Math.hypot(last[0]-start[0],last[1]-start[1])>1e-10){flush();part=[start];}if(Math.hypot(part.at(-1)[0]-end[0],part.at(-1)[1]-end[1])>1e-10)part.push(end);}
+  flush();
+ }
+ return out;
+}
+function hasCoverage(d,bbox){const [i0,j0,i1,j1]=gridBounds(d,bbox);for(let j=Math.max(0,j0);j<=Math.min(d.rows-1,j1);j++)for(let i=Math.max(0,i0);i<=Math.min(d.cols-1,i1);i++)if(value(d,i,j)!==null)return true;return false;}
+function mapArrowMeters(lat,zoom,pixels=13){return pixels*40075016.7*Math.cos(lat*Math.PI/180)/(256*2**zoom);}
 function endpoint(p,angle,m){let a=angle*Math.PI/180;return [p[0]+m*Math.sin(a)/(111195*Math.cos(p[1]*Math.PI/180)),p[1]+m*Math.cos(a)/111195];}
 function arrowLines(p,angle,m){const q=endpoint(p,angle,m),b=endpoint(q,angle+150,m*.35),c=endpoint(q,angle-150,m*.35);return [[p,q],[b,q,c]];}
 let map,active=new Map();
-function makeLayer(k){const group=L.layerGroup();let token=0,cached=null;const draw=()=>{if(!cached)return;group.clearLayers();const b=map.getBounds(),bb=[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()],zoom=map.getZoom(),spacing=Math.max(1,Math.ceil(2**(14-zoom))),meters=spacing*250*.65;
- for(const l of contours(cached,bb)){const line=L.polyline(l.coords.map(p=>[p[1],p[0]]),{pane:"gwFlow",color:COLORS[k],opacity:.58,weight:1.6,dashArray:"4 3"});line.bindTooltip(String(l.head)+" m NAP · "+LABELS[k]);line.addTo(group);}
- for(const a of arrows(cached,bb,spacing*2))for(const l of arrowLines(a.xy,a.angle,meters)){const path=L.polyline(l.map(p=>[p[1],p[0]]),{pane:"gwFlow",color:COLORS[k],weight:2.4,opacity:.9});path.bindTooltip(LABELS[k]+" · "+a.compass+" ("+Math.round(a.angle)+"°) · "+a.gradient.toFixed(2)+" m/km");path.addTo(group);}
- };group.on("add",()=>{const v=++token;load(k).then(d=>{if(v!==token)return;cached=d;draw();active.set(k,draw);group.fire("modelload");}).catch(e=>{if(v===token)group.fire("modelerror");});});group.on("remove",()=>{token++;active.delete(k);group.clearLayers();});return group;}
-function init(m){map=m;map.createPane("gwFlow");map.getPane("gwFlow").style.zIndex=425;map.on("moveend zoomend",()=>{for(const draw of active.values())draw();});}
-window.FlowModel={LABELS,COLORS,SOURCE,PERIOD,load,sample,assign,arrows,contours,compass,toRD,wgs,arrowLines,endpoint,init,makeLayer};
+function makeLayer(k){
+ const group=L.layerGroup();let token=0,cached=null;
+ const draw=()=>{if(!cached)return;group.clearLayers();const b=map.getBounds(),bb=[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()],zoom=map.getZoom(),spacing=Math.max(1,Math.ceil(2**(14-zoom))),meters=Math.min(spacing*250*.45,mapArrowMeters(map.getCenter().lat,zoom));
+  const lines=contours(cached,bb),points=arrows(cached,bb,spacing*2);
+  // White casing keeps contours visible over the BRT, raster and water overlays.
+  for(const l of lines){const xy=l.coords.map(p=>[p[1],p[0]]);L.polyline(xy,{pane:"gwFlow",color:"#fff",opacity:.88,weight:4.7,interactive:false,smoothFactor:0}).addTo(group);const line=L.polyline(xy,{pane:"gwFlow",color:COLORS[k],opacity:1,weight:2.5,dashArray:"6 3",smoothFactor:0});line.bindTooltip(String(l.head)+" m NAP · "+LABELS[k]);line.addTo(group);}
+  for(const a of points)for(const l of arrowLines(a.xy,a.angle,meters)){const path=L.polyline(l.map(p=>[p[1],p[0]]),{pane:"gwFlow",color:COLORS[k],weight:1.75,opacity:1});path.bindTooltip(LABELS[k]+" · "+a.compass+" ("+Math.round(a.angle)+"°) · "+a.gradient.toFixed(2)+" m/km");path.addTo(group);}
+  group.fire("modelload",{contours:lines.length,arrows:points.length,coverage:lines.length>0||points.length>0||hasCoverage(cached,bb)});
+ };
+ group.on("add",()=>{const v=++token;load(k).then(d=>{if(v!==token)return;cached=d;active.set(k,draw);draw();}).catch(e=>{if(v===token){active.delete(k);group.fire("modelerror",{message:e.message});console.warn("LHM",k,e);}});});
+ group.on("remove",()=>{token++;active.delete(k);group.clearLayers();});return group;
+}
+function init(m){map=m;map.createPane("gwFlow");map.getPane("gwFlow").style.zIndex=437;map.on("moveend",()=>{for(const draw of active.values())draw();});}
+window.FlowModel={LABELS,COLORS,SOURCE,PERIOD,load,sample,assign,arrows,contours,compass,toRD,wgs,arrowLines,endpoint,mapArrowMeters,clipSegment,init,makeLayer};
 })();

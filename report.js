@@ -111,7 +111,7 @@ function createPdf(data){
     table(["Modellaag","Lokale richting / toelichting","Gradiënt","Meetperiode"],[155,205,65,84.28],(s.local.results||[]).map(a=>[label(a.layer),a.angle==null?a.reason:a.compass+" ("+Math.round(a.angle)+"°), "+a.rows.length+" peilbuizen",a.angle==null?"–":fmt(a.gradient)+" m/km",a.from?a.from+" / "+a.to:"–"]));
     for(const a of s.local.results||[])if(a.angle!=null)para(label(a.layer)+": "+a.dates+" gezamenlijke meetdagen; kruisvalidatiefout "+fmt(a.cv)+" m; grootste richtingsafwijking bij weglaten van één peilbuis "+Math.round(a.angleSpread)+"°.",{size:9});
    }else para("Geen lokale analyse beschikbaar.",{size:9});
-   if(data.flowMap){newPage();heading("Kaart grondwaterstroming");para(data.flowMap.label+" – regionaal model", {bold:true});mapBlock(data.flowMap);para("Gestreepte modellijnen: isohypsen (m NAP); pijlen: richting afnemende stijghoogte. Paarse ruiten: gebruikte BRO-peilbuizen van dit modelpakket; dikke paarse pijl: lokale BRO-indicatie indien voldoende betrouwbaar. Donkere ruit: referentielocatie; grijze cirkel: zoekafstand 2 km; groene contour: onderzoeksgebied. Gekleurde cirkels: SAD-peilbuizen volgens grondwaterkwaliteitskaart (filterdiepte niet per definitie gelijk).",{size:9,color:C.muted});}
+   if(data.flowMap){newPage();heading("Kaart grondwaterstroming");para(data.flowMap.label+" – regionaal model", {bold:true});mapBlock(data.flowMap);para("Gestreepte modellijnen: isohypsen (m NAP); pijlen: richting afnemende stijghoogte. Paarse ruiten: gebruikte BRO-peilbuizen van dit modelpakket; dikke paarse pijl: lokale BRO-indicatie indien voldoende betrouwbaar. Donkere ruit: referentielocatie; grijze stippellijn (indien zichtbaar): zoekafstand 2 km; groene contour: onderzoeksgebied. Gekleurde cirkels: SAD-peilbuizen volgens grondwaterkwaliteitskaart (filterdiepte niet per definitie gelijk).",{size:9,color:C.muted});}
    para("Bron: TNO-GDN Grondwaterstanden-in-Beeld / NHI-LHM (export 19-12-2026), PDOK BRO WDM en GLD, Klimaateffectatlas kwel/wegzijging. Alleen indicatief: geen lokale grondwatermodellering, stroombaan, verspreidingssnelheid of bewijs van verontreinigingstransport. Ontwatering, drainage en pompen kunnen de richting wijzigen.",{size:9,color:C.muted});
    for(const a of s.local?.results||[])if(a.rows?.length){heading("Gebruikte BRO-peilbuizen – WVP"+a.layer);table(["GMW / filter","GLD-reeks","Mediaan (m NAP)"],[200,180,129.28],a.rows.map(r=>[r.well+" / "+r.filter,r.id,fmt(r.head)]),{size:9});}
   }
@@ -134,15 +134,22 @@ function createPdf(data){
  heading("Resultaten en aandachtspunten");
  for(const r of (data.result||[]).filter(r=>!/^Historische (grondwaterkwaliteit|meetwaarden)/.test(r.title))){para(r.title,{bold:true,size:10,after:2});para(r.text);}
  if((data.ruleTable||[]).length){heading("Grenswaarden volgens gekozen HHNK-watercategorie");for(const [a,b] of data.ruleTable)kv(a,b);}
- if(area.studyStats||area.studies?.length){heading("Onderzoeksselectie SAD");
+ if(area.studyStats||area.studies?.length){
+  const relevant=area.studyStats?(area.studies||[]).filter(st=>st.relevant||st.unresolved):(area.studies||[]);
+  const notes=[];
+  if(area.studyStats?.olderSkipped)notes.push([area.studyStats.olderSkipped+" kandidaatonderzoeken buiten gekozen periode niet opgevraagd.",C.muted]);
+  if(area.studyStats?.olderExtra)notes.push([area.studyStats.olderExtra+" oudere/onbekend gedateerde kandidaatonderzoeken aanvullend geraadpleegd wegens beperkte recente informatie.",C.muted]);
+  if(area.studyStats){const st=area.studyStats;notes.push([st.found+" kandidaatonderzoeken | "+st.loaded+" geraadpleegd | "+st.included+" relevant en meegenomen | "+st.excluded+" uitgesloten | "+st.irrelevant+" zonder peilbuis binnen gebied | "+st.unknown+" locatie onbekend | "+st.failed+" mislukt | "+st.pending+" nog niet geraadpleegd.",C.ink]);}
+  if(area.studyStats?.irrelevant)notes.push(["Onderzoeken zonder peilbuis binnen het gebied zijn automatisch buiten de toetsing gehouden.",C.muted]);
+  const notesHeight=notes.reduce((n,[v])=>n+wrap(v,9,R-M).length*14+7,0);
+  // Keep a short study table and its explanatory text together where practical.
+  if(relevant.length<=3){const rowHeight=relevant.reduce((n,st)=>n+Math.max(wrap(st.id+" / "+(st.date||"datum onbekend"),8.5,108).length,wrap(st.name||"",8.5,208).length,wrap(st.state||"",8.5,157.28).length)*11+12,0);need(38+40+(relevant.length?rowHeight+40:0)+notesHeight);}
+  heading("Beschikbare bodemonderzoeken");
   if(area.periodStart!==undefined)kv("Rapportdatum vanaf",area.periodStart||"Alle datums");
   if(area.searchState&&area.searchState!=="ready")kv("Bronraadpleging",area.searchState==="not-started"?"Niet uitgevoerd":area.searchState==="searching"?"In uitvoering":"Niet beschikbaar");
-  if(area.studyStats?.olderSkipped)para(area.studyStats.olderSkipped+" kandidaatonderzoeken buiten gekozen periode niet opgevraagd.",{size:9,color:C.muted});
-  if(area.studyStats?.olderExtra)para(area.studyStats.olderExtra+" oudere/onbekend gedateerde kandidaatonderzoeken aanvullend geraadpleegd wegens beperkte recente informatie.",{size:9,color:C.muted});
-  if(area.studyStats){const st=area.studyStats;para(st.found+" kandidaatonderzoeken | "+st.loaded+" geraadpleegd | "+st.included+" relevant en meegenomen | "+st.excluded+" uitgesloten | "+st.irrelevant+" zonder peilbuis binnen gebied | "+st.unknown+" locatie onbekend | "+st.failed+" mislukt | "+st.pending+" nog niet geraadpleegd.",{size:9});}
-  const relevant=area.studyStats?(area.studies||[]).filter(st=>st.relevant||st.unresolved):(area.studies||[]);
   if(relevant.length)table(["BRO-ID / rapportdatum","Onderzoek","Status"],[120,220,169.28],relevant.map(st=>[st.id+" / "+(st.date||"datum onbekend"),st.name||"",st.state]),{size:8.5});
-  if(area.studyStats?.irrelevant)para("Onderzoeken zonder peilbuis binnen het gebied zijn automatisch buiten de toetsing gehouden.",{size:9,color:C.muted});
+  if(notes.length)need(notesHeight);
+  for(const [v,color] of notes)para(v,{size:9,color});
  }
  if(rows.length){
   heading("Bijlage – historische analyseresultaten");para("Alle opgehaalde grondwatermetingen, ongeacht het zoekfilter in de viewer. Kolommen gemarkeerd met * horen bij de gekozen route of streefwaarde-instelling. Overige waarden zijn uitsluitend ter vergelijking.",{size:9,color:C.muted});
