@@ -392,3 +392,7 @@ Bron: https://www.pdok.nl/ogc-webservices/-/article/bro-milieuhygi%C3%ABnisch-bo
 ## Versie 1.8.1 — vereenvoudiging
 
 - Kaartprofielen en conceptadvies/opmerkingen verwijderd uit het scherm, de rapportage en nieuwe dossierbestanden. Oudere dossierbestanden blijven inleesbaar; de oude advies- en opmerkingenvelden worden genegeerd.
+
+## Versie 1.8.2 — reset
+
+- De knop Nieuwe check in de bovenbalk is vervangen door Reset bij de beoordelingsresultaten, direct boven de rapportdownload. Reset wist na bevestiging de huidige check en keert terug naar de locatiekeuze.
