@@ -21,11 +21,11 @@ function resize(){requestAnimationFrame(()=>opts?.map.invalidateSize());setTimeo
 function layers(open){
  const panel=$("layerPanel");panel.hidden=!open;$("viewerMain").classList.toggle("layers-closed",!open);$("layersToggle").setAttribute("aria-expanded",String(open));resize();
 }
-function setMode(next){
+function setMode(next,openLayers=false){
  mode=next;window.cancelAreaSelection?.();window.cancelSewerSelection?.();
  $("checkPanel").hidden=next==="map";$("viewerMain").classList.toggle("map-only",next==="map");
- for(const [id,value] of [["modeCheck","check"],["modeMap","map"]]){$(id).classList.toggle("selected",next===value);$(id).setAttribute("aria-pressed",String(next===value));}
- if(next==="map"){layers(true);$("mapHint").textContent="Verken de kaart. Zet gewenste kaartlagen aan.";}else{$("mapHint").textContent="Kies een selectieknop of verken de kaart.";resize();}
+ $("modeCheck").classList.toggle("selected",next==="check");$("modeCheck").setAttribute("aria-expanded",String(next==="check"));$("modeMap").classList.toggle("selected",next==="map");$("modeMap").setAttribute("aria-pressed",String(next==="map"));
+ if(next==="map"){if(openLayers)layers(true);$("mapHint").textContent="Verken de kaart. Open Lozingscheck om verder te gaan.";}else{$("mapHint").textContent="Kies een selectieknop of verken de kaart.";}resize();
  refresh();
 }
 function showStep(n){
@@ -136,7 +136,7 @@ function init(o){
  $("nextLocation").onclick=()=>showStep(2);$("backLocation").onclick=()=>showStep(1);$("backLozing").onclick=()=>showStep(2);$("rerunCheck").onclick=runCheck;
  $("outletUnknown").onclick=()=>{opts.clearOutlet();refresh();};
  $("layersToggle").onclick=()=>layers($("layerPanel").hidden);$("layersClose").onclick=()=>layers(false);
- $("modeCheck").onclick=()=>setMode("check");$("modeMap").onclick=()=>setMode("map");
+ $("modeCheck").onclick=()=>setMode(mode==="check"?"map":"check");$("modeMap").onclick=()=>setMode(mode==="map"?"check":"map",true);
  $("newCheck").onclick=()=>{if((ran||hasArea()||opts.location().outlet||opts.location().work||$("projectRef").value)&&!confirm("De huidige lozingscheck resetten? Alle ingevoerde gegevens en resultaten worden gewist."))return;ran=false;current=null;category="streef";filter="";signal="above";page=0;opts.reset();syncFilters();setMode("check");showTab("summary");showStep(1);$("reportStatus").textContent="";};
  document.querySelectorAll("[data-step]").forEach(b=>b.onclick=()=>showStep(+b.dataset.step));document.querySelectorAll("[data-result]").forEach(b=>b.onclick=()=>showTab(b.dataset.result));
  for(const id of ["activity","route","flow","hours","durationUnit","drainage","depth","studyFrom","studyFallback"])$(id).addEventListener("change",refresh);

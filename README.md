@@ -420,3 +420,9 @@ Bron: https://www.pdok.nl/ogc-webservices/-/article/bro-milieuhygi%C3%ABnisch-bo
 - Technisch rapport: aanvullend REGIS/GeoTOP/LHM/BRO GLD, waterstands-/kwelgegevens, riooltracé, pakketgebonden rekenbandbreedte, studies en peilbuizenoverzicht. Volledige analysebijlage optioneel.
 - Afzonderlijke echte XLSX-export met werkbladen Metingen, Toetsingen, Onderzoeken en Verantwoording (meegenomen onderzoeken, originele grenssymbolen en waarden, relevante en vergelijkende normen, filters, coördinaten en bron-ID's). Export geheel lokaal; geen aanvraag- of analyseresultaten gepubliceerd.
 - Tests: `node tests/transport.test.cjs` en `node tests/report.test.cjs`. De rapportlengte hangt af van hoeveelheid gegevens en kaartbeschikbaarheid.
+
+## Versie 1.8.7 — stoffenvracht en inklapbare lozingscheck
+- Hoofdstuk Totale stoffenvracht in beide rapporttypen en bij de beoordeling. Rekenvolume = ingevuld debiet × duur in uren. Massa per afzonderlijke stof, hoedanigheid en elementbasis; concentratie wordt eenheidcorrect naar kg/m³ omgerekend. Bij meerdere ingevoerde lozingswatermonsters is de bandbreedte een reeks scenario's over het volledige volume, geen statistische grens of optelling van monsternames. LT/GT blijven herkenbaar.
+- Los historisch vrachtindicatiescenario: hoogste gerapporteerde waarde met aangetoonde overschrijding per stof/hoedanigheid, niet de feitelijk geloosde massa. Geen historische rapportagegrens als aangetoonde stofconcentratie. Geen sommering van overlappende somparameters of verschillende fracties. Extra Excel-werkblad Stoffenvracht (waarden, scenario's, bron en methode).
+- Lozingscheck-knop naast Kaartlagen opent/sluit het rechterpaneel onafhankelijk van het kaartlagenpaneel; invoer en resultaten blijven behouden. De extra succesvinkjes rechts bij oppervlaktewaterlagen zijn verwijderd; laadfouten blijven zichtbaar.
+- Test: `node tests/mass-load.test.cjs`, `node tests/panels.test.cjs` en bestaande rapport/stromingstests.

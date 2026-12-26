@@ -129,6 +129,24 @@ function createPdf(data,blocks=null){
   }else para(!g.applicable?"Niet van toepassing op deze lozingsroute.":has?"Geen hogere waarde aangetoond binnen de vergelijkbare metingen.":g.uncertain?"Geen aangetoonde overschrijding; vergelijking beperkt (o.a. rapportagegrens).":"Niet beoordeelbaar / geen vergelijkbare waarden.",{size:9});
  }
  if(summary.uncertain)para("Bij "+summary.uncertain+" toetsvergelijking(en) is de rapportagegrens of vergelijking onzeker. Dit is geen aangetoonde overschrijding. Zie Excel voor de volledige resultaten.",{size:9,color:C.muted});
+ const loads=data.plus?.loads||window.MassLoad?.calculate({flow:data.flow,hours:data.hours,area,context:ctx,checks:(r,c)=>wr.checks(r,c)});
+ if(loads){
+  need(120);heading("Totale stoffenvracht");
+  para(loads.volume==null?"Geen totaalvracht berekend zolang debiet en lozingsduur niet bekend zijn.":"Rekenvolume: "+window.MassLoad.nf(loads.volume)+" m³. Vracht = concentratie × lozingsvolume (bij constante concentratie en debiet).",{size:9});
+  if(loads.actual.length){
+   subheading("Op basis van ingevoerde lozingswateranalyses");
+   table(["Stof / hoedanigheid","Concentratie","Totale vracht","Basis"],[148,103,101,157.28],loads.actual.map(x=>[x.name+" · "+x.condition,x.concentration,x.mass,x.count+" monster(s). "+x.method]),{size:9});
+   para("Dit is een berekende totale vracht over de opgegeven duur, geen gemeten cumulatieve vracht. Bij verschillende concentraties wordt een scenario-bandbreedte weergegeven; monsters worden niet opgeteld.",{size:9,color:C.muted});
+  }else para("Geen lozingswateranalyses ingevoerd. Feitelijke stoffenvracht niet vastgesteld.",{size:9,bold:true});
+  if(loads.historical.length){
+   subheading("Indicatieve vracht uit historisch grondwater");
+   para("Uitsluitend een scenario op basis van de hoogste gerapporteerde historische concentratie met aangetoonde referentieoverschrijding per stof en hoedanigheid. Niet gelijk aan de werkelijk geloosde vracht.",{size:9,color:C.muted});
+   table(["Stof / hoedanigheid","Hoogste hogere waarde","Indicatieve totale vracht","Historisch monster / bron"],[139,105,106,159.28],loads.historical.map(x=>[x.name+" · "+x.condition,x.concentration,x.mass,x.source+(x.method.includes("Ondergrens(en)")?" | Ondergrens(en); maximum onbekend":"")]),{size:9});
+   if(!loads.sourceComplete)para("Historische bronraadpleging beperkt of niet afgerond; scenario kan onvolledig zijn.",{size:9,color:C.amber});
+  }else para("Geen geschikte historische meetwaarden met aangetoonde referentieoverschrijding voor een vrachtindicatie.",{size:9,color:C.muted});
+  if(loads.skippedActual||loads.skippedHistorical)para("Niet berekenbare meetwaarden: "+loads.skippedActual+" lozingswater / "+loads.skippedHistorical+" historisch wegens ontbrekende of ongeschikte eenheid, stofcode of grenssymbool.",{size:9,color:C.muted});
+  para("Rapportagegrenzen (< of >) blijven behouden; stoffen, verschillende fracties en somparameters worden niet bij elkaar opgeteld.",{size:9,color:C.muted});
+ }
  const wm=data.wellMap,ml=wm?.legend;
  if(area.geometry||data.coord||wells.length){
   need(wm?390:290);heading("Kaart grondwaterkwaliteit en verspreiding");
@@ -232,9 +250,9 @@ function createPdf(data,blocks=null){
   if(technical&&q.spread?.length)table(["Risicolocatie","Indicatieve ligging t.o.v. richting"],[200,309.28],q.spread);
   if(q.sites?.length||technical)para("Registratiepunten zijn geen bewezen verontreinigingspluimen. Controleer beschermingszones in de officiële bron.",{size:9,color:C.muted});
   if(technical||q.representation?.length){subheading("Representativiteit historische meetwaarden");const reps=technical?q.representation:(q.representation||[]).filter(([k])=>["Monsterdatum","Met bekende datum binnen 10 jaar","Binnen werkgebied / buffer"].includes(k));table(["Kenmerk","Waarneming"],[245,264.28],reps||[]);}
-  if(q.actual?.length){subheading("Gemeten lozingswater (afzonderlijk)");table(["Stof / monster","Concentratie","Signaal","Vracht"],[155,115,145,94.28],q.actual.map(x=>[x.name+" / "+x.sample+" / "+x.date,x.value+" ("+x.condition+")",x.state,x.mass]));
+  if(q.actual?.length){subheading("Gemeten lozingswater (afzonderlijk)");table(["Stof / monster","Concentratie","Signaal"],[180,150,179.28],q.actual.map(x=>[x.name+" / "+x.sample+" / "+x.date,x.value+" ("+x.condition+")",x.state]));
    if(technical)for(const x of q.actual){para(x.name+" · "+x.sample+" · "+x.value,{bold:true,after:2,size:9});if(x.checks?.length)table(["Referentie","Waarde","Signaal"],[150,95,264.28],x.checks.map(v=>[v[0],v[1],v[2]+(v[3]?" – "+v[3]:"")]));}
-   para("Vracht per meting bij constant debiet, duur en representatieve concentratie; geen optelling over monsters.",{size:9,color:C.muted});}
+   para("De totale vracht per stof staat in het hoofdstuk Totale stoffenvracht.",{size:9,color:C.muted});}
  }
  heading(technical?"Bijlage 1 – Beschikbare bodemonderzoeken":"Beschikbare bodemonderzoeken");
  const relevant=(area.studies||[]).filter(st=>st.relevant||st.unresolved||st.excluded);
@@ -257,7 +275,7 @@ function createPdf(data,blocks=null){
   if(!rows.length)para("Geen historische meetgegevens beschikbaar.",{size:9});
  }else para("Volledige historische analyseresultaten: afzonderlijk downloadbaar als Excel. "+(technical?"Selecteer eventueel de analysebijlage bij de export.":""),{size:9,color:C.muted});
  subheading("Bronnen en verantwoording");
- para("Lozingenviewer OD NHN · versie "+(data.plus?.version||"1.8.6")+" · "+(data.date||"")+" | BRO SAD, PDOK / Kadaster, HHNK GIO; grondwater: TNO-GDN (REGIS II, GeoTOP, NHI-LHM), BRO WDM/GLD, Klimaateffectatlas. Provinciale signalen: grondwaterbeschermingskaart en bodemvisie.",{size:8.5,leading:11});
+ para("Lozingenviewer OD NHN · versie "+(data.plus?.version||"1.8.7")+" · "+(data.date||"")+" | BRO SAD, PDOK / Kadaster, HHNK GIO; grondwater: TNO-GDN (REGIS II, GeoTOP, NHI-LHM), BRO WDM/GLD, Klimaateffectatlas. Provinciale signalen: grondwaterbeschermingskaart en bodemvisie.",{size:8.5,leading:11});
  para("Toetswaarden: aangeleverde toetswaardetabel, alleen eenduidig gekoppelde parameters, passende eenheden en hoedanigheden. Controleer geldende regels en toepasselijkheid: "+(data.law||"https://lokaleregelgeving.overheid.nl/CVDR702775")+".",{size:8.5,leading:11});
  para("Ondersteunende beoordeling, geen besluit, vergunning of waterkwaliteitsverklaring. Controleer representativiteit, actuele kwaliteit en de feitelijke lozingsroute.",{size:9,bold:true,color:C.teal});
  if(p.length)pages.push(p);

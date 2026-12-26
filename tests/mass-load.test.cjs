@@ -1,0 +1,26 @@
+const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
+global.window={};eval(fs.readFileSync(path.join(__dirname,"..","mass-load.js"),"utf8"));
+const M=window.MassLoad,near=(v,n)=>assert.ok(Math.abs(v-n)<1e-8,`${v} != ${n}`);
+const row=(value,unit="mg/l",extra={})=>({parameter:"100",name:"Teststof A",condition:"8",value:String(value),unit,type:"Laboratorium",...extra});
+const calc=(actual,rows=[],flow=3,hours=840)=>M.calculate({flow,hours,actual,area:{rows,complete:true},checks:r=>r.above?[{state:"above"}]:[]});
+near(M.volume(3,35*24),2520);assert.equal(M.volume("",840),null);assert.equal(M.volume(3,null),null);assert.equal(M.volume(0,840),0);
+for(const [v,u] of [[1,"mg/l"],[1000,"µg/l"],[1000000,"ng/l"],[.001,"g/l"]]){const r=calc([row(v,u)]).actual[0];near(r.lowKg,2.52);near(r.highKg,2.52);}
+assert.equal(M.single(row(0.1,"mg/l",{limit:"LT"}),3,840),"< 252 g");
+assert.equal(M.single(row(0.1,"mg/l",{limit:"GT"}),3,840),"> 252 g");
+assert.equal(M.single(row(0.1,"mg/l"),3,null),"Niet berekend");
+assert.equal(M.single(row(1,"mg/kg"),3,840),"Niet berekend");
+const band=calc([row(1),row(3)]).actual[0];near(band.lowKg,2.52);near(band.highKg,7.56);assert.equal(band.count,2);assert.ok(band.method.includes("bandbreedte"));
+const lt=calc([row(.1,"mg/l",{limit:"LT"}),row(.2,"mg/l",{limit:"LT"})]).actual[0];assert.ok(lt.mass.startsWith("< "));near(lt.highKg,.504);assert.equal(lt.lowKg,0);
+const gt=calc([row(1),row(2,"mg/l",{limit:"GT"})]).actual[0];assert.equal(gt.highKg,null);assert.ok(gt.mass.includes("onbekend"));
+const mixed=calc([row(1),row(.1,"mg/l",{limit:"LT"})]).actual[0];assert.equal(mixed.lowKg,0);near(mixed.highKg,2.52);
+assert.equal(calc([row(1),row(1,"mg/l",{condition:"8",parameter:"200"}),row(1,"mg/l",{condition:"9"}),row(1,"mg/l-N")]).actual.length,4);
+assert.ok(M.normalize(row(1,"mg/l",{condition:"357"})).basis==="N");
+assert.equal(M.normalize(row(1,"mg/l-P",{condition:"357"})),null);
+const hist=calc([], [row(3,"mg/l",{above:true,well:"1"}),row(1,"mg/l",{above:true,well:"2"}),row(100,"mg/l",{above:true,limit:"LT"}),row(100,"mg/l",{above:true,review:"ja"}),row(100,"mg/l",{above:true,type:"Veldmeting"}),row(100,"mg/l",{above:false})]);
+assert.equal(hist.historical.length,1);near(hist.historical[0].scenarioKg,7.56);assert.ok(hist.historical[0].source.startsWith("1"));
+const hgt=calc([], [row(1,"mg/l",{above:true,limit:"GT"}),row(2,"mg/l",{above:true})]).historical[0];assert.ok(hgt.method.includes("maximumconcentratie onbekend"));near(hgt.scenarioKg,5.04);
+assert.equal(calc([row(1)],[],3,"").actual[0].mass,"Niet berekend");
+assert.equal(calc([row(1,"mg/l",{limit:"LT"})],[],0,840).actual[0].mass,"0 g");
+const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");assert.match(html,/id="layersToggle"[^>]*>Kaartlagen<\/button><button id="modeCheck"[^>]*aria-expanded="true">Lozingscheck<\/button>/);
+const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8");assert.ok(app.includes('state.textContent="";state.hidden=true;'));assert.ok(!app.includes('state.textContent="✓"'));
+console.log("Mass conversion, grouped scenarios, censored data, historical exclusions and toolbar checks passed");

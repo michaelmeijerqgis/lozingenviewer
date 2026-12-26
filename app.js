@@ -49,7 +49,7 @@ async function initMap(){
    data[d.key]=fc.features.map(f=>{let b=[Infinity,Infinity,-Infinity,-Infinity];for(const ring of f.geometry.coordinates)for(const p of ring){b=[Math.min(b[0],p[0]),Math.min(b[1],p[1]),Math.max(b[2],p[0]),Math.max(b[3],p[1])]};return {geometry:f.geometry,bbox:b}});
    const pane=d.key==="beheergebied"?"gebied":d.key==="kwetsbaar"?"kwetsbaar":"water";
    layers[d.key]=L.geoJSON(fc,{pane,style:styleFor(d)});if(d.on)layers[d.key].addTo(map);
-   cb.disabled=false;cb.checked=d.on;state.textContent="✓";cb.onchange=()=>cb.checked?layers[d.key].addTo(map):map.removeLayer(layers[d.key]);
+   cb.disabled=false;cb.checked=d.on;state.textContent="";state.hidden=true;cb.onchange=()=>cb.checked?layers[d.key].addTo(map):map.removeLayer(layers[d.key]);
   }catch(e){state.textContent="Niet geladen";cb.checked=false;console.error(d.key,e)}finally{updateSurface();}
  })
  ]);
