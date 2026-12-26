@@ -1,0 +1,10 @@
+const assert=require("node:assert/strict");const fs=require("node:fs");const path=require("node:path");global.window={};for(const file of ["subsurface.js","transport.js"])eval(fs.readFileSync(path.join(__dirname,"..",file),"utf8"));
+const T=window.TransportCheck,S=window.Subsurface;
+const v=T.speed(10,2,1,.2,.4);assert.ok(Math.abs(v.low-.02)<1e-8);assert.ok(Math.abs(v.mid-.01/.3)<1e-8);assert.ok(Math.abs(v.high-.06)<1e-8);
+assert.equal(T.speed(10,2,0,.2,.4),null);assert.equal(T.speed(10,2,1,0,.4),null);assert.equal(T.speed(1,2,1,.2,.4).low,0);
+const p={regis:{surface:1,layers:[{name:"ABz1",top:0,bottom:-10,k:5,sd:1}]}},models=[{layer:1,top:0,bottom:-10}];
+assert.ok(T.match(p,models,-1,-2));assert.equal(T.match(p,models,0,-2),null);assert.equal(T.match(p,models,-1,-11),null);
+assert.deepEqual(T.filterDepth({upper:"2",lower:"3",reference:"maaiveld",filterUnit:"m"},p),[-1,-2]);assert.equal(T.filterDepth({upper:"2",lower:"3",reference:"bovenkantPeilbuis",filterUnit:"m"},p),null);
+const poly=[[[[10,-1],[20,-1],[20,1],[10,1],[10,-1]]]];assert.equal(T.rayHit([0,0],[1,0],poly),10);assert.equal(T.rayHit([0,0],[-1,0],poly),null);assert.equal(T.rayHit([15,0],[1,0],poly),0);
+const r=T.radius(10,24,5,.2,.4);assert.ok(r.high>r.low);assert.equal(T.radius(10,24,0,.2,.4),null);
+assert.throws(()=>S.parseRegis("error",[1,2]));assert.throws(()=>S.parseGeo("error"));console.log("Transport tests passed");

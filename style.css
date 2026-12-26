@@ -170,3 +170,4 @@ header{min-height:70px;padding:8px 20px}
 .duration-fields input,.duration-fields select{min-width:0;width:100%;margin:0;padding-inline:6px}
 .duration-hint{margin:4px 0 0;font-size:11px}
 @media(max-width:420px){.duration-fields{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+#transportResults{font-size:.84rem;overflow-wrap:anywhere}#transportResults p{margin:.65rem 0}#transportResults .ref-table{min-width:420px}#transportPanel .layer-row{margin:.6rem 0}

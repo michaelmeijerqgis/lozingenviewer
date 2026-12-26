@@ -404,3 +404,10 @@ Bron: https://www.pdok.nl/ogc-webservices/-/article/bro-milieuhygi%C3%ABnisch-bo
 ## Versie 1.8.4 — lozingsduur
 
 - Lozingsduur kan in uren of dagen worden ingevoerd. Voor volume, duurafhankelijke signalen en stoffenvracht geldt 1 dag = 24 uur (continu lozen). Het rapport bewaart de gekozen eenheid en toont bij dagen ook het equivalente aantal uren. Nieuwe dossierbestanden bewaren de eenheid; oudere dossiers zonder eenheid worden als uren geïnterpreteerd.
+
+## Versie 1.8.5 — indicatieve grondwaterstromingssnelheid en verspreidingssignalering
+- Automatische locatiegerichte TNO-GDN OPeNDAP-opvragen van REGIS II (doorlatendheid, laaggrenzen, spreiding K) en GeoTOP (meest waarschijnlijke lithoklasse); geen handmatige bestanden. Regionale modellen, geen lokale metingen.
+- Natuurlijke poriewatersnelheid K × verhang / effectieve porositeit. Instelbare porositeit (standaard rekenaanname 20–35%); K-band bij beschikbare standaardafwijking, geen statistisch betrouwbaarheidsinterval. LHM-verhang of bruikbare lokale BRO GLD-indicatie bij referentiepunt.
+- Per meegewogen SAD-filter met aangetoonde overschrijding: regionale stroomrichting, stoffen, indicatieve reistijd tot gebiedscontour uitsluitend indien bronfilter én opgegeven onttrekkingsfilter eenduidig in hetzelfde LHM-pakket en dezelfde REGIS-zandlaag passen. Filterhoogten t.o.v. maaiveld worden indicatief met REGIS-modelmaaiveld omgerekend. Geen reistijd bij ontbrekende/ambigue gegevens; geen feitelijke hydraulische continuïteit afgeleid. Maximaal 60 overschrijdende filters per opvraging, overige zichtbaar als niet doorgerekend.
+- Geavanceerde instellingen: onttrekkingsfilter in m NAP, effectieve porositeit, bevestiging werkelijk onttrekkingsdebiet en duur, effectieve verzadigde dikte; zoekbuffers uitgebreid met 500 en 1000 m. Volumescenario R = sqrt(Q × duur / (pi × dikte × porositeit)), geen invangzone/verlagingscontour. Geen uitsluiting van risico buiten scenario.
+- Nieuwe resultaten en kaart in viewer, PDF en Word. Geen simulatie van verontreinigingspluimen, stoftransport, sorptie of afbraak. Bronfouten en ontbrekende gegevens worden als zodanig gemeld.

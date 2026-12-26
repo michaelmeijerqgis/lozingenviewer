@@ -109,6 +109,15 @@ async function flowMap(s,area,wells=[]){
  drawInfo(ctx,e,pts,source);
  return {width:W,height:H,hex:jpeg(canvas),source:source+" | TNO-GDN / NHI-LHM, BRO GLD (indien bruikbaar)",layer,label:F.LABELS[layer],zoom:e.z};
 }
+async function transportMap(t,area){
+ const pts=[t.point,...polygons(area?.geometry).flat(2),...t.wells.flatMap(w=>[w.xy,w.end]),...(t.pump&&t.pump.high<=5000?circlePoints(t.point,t.pump.high):[])].filter(valid);if(!pts.length)return null;
+ const e=extent(pts,220,180),canvas=document.createElement("canvas");canvas.width=W;canvas.height=H;const ctx=canvas.getContext("2d"),source=await background(ctx,e);
+ for(const p of polygons(area?.geometry))polygon(ctx,p,e.project);
+ if(t.pump&&t.pump.high<=5000)drawPath(ctx,circlePoints(t.point,t.pump.high),e.project,"#ad731a",4,[10,7]);
+ for(const w of t.wells){if(!valid(w.xy))continue;if(valid(w.end)){drawPath(ctx,[w.xy,w.end],e.project,w.linked?"#82368c":"#667b83",5,[12,7]);const a=e.project(w.xy),b=e.project(w.end),v=Math.atan2(b[1]-a[1],b[0]-a[0]);if(Math.hypot(b[0]-a[0],b[1]-a[1])>12){ctx.beginPath();ctx.moveTo(b[0]-15*Math.cos(v-.5),b[1]-15*Math.sin(v-.5));ctx.lineTo(...b);ctx.lineTo(b[0]-15*Math.cos(v+.5),b[1]-15*Math.sin(v+.5));ctx.strokeStyle=w.linked?"#82368c":"#667b83";ctx.lineWidth=4;ctx.stroke();}}dot(ctx,...e.project(w.xy),"#b33c32",8);}
+ dot(ctx,...e.project(t.point),"#343e51",10,"diamond");drawInfo(ctx,e,pts,source);
+ return {width:W,height:H,hex:jpeg(canvas),source:source+" | REGIS II, GeoTOP, LHM, BRO SAD; indicatieve natuurlijke stroomlijnen, geen pluim"};
+}
 async function gmw(area){
  const pts=polygons(area?.geometry).flat(2).filter(valid);if(!pts.length)return {points:[],status:"Geen onderzoeksgebied geselecteerd; GMW niet opgevraagd."};
  const b=bounds(pts),points=[],seen=new Set();let url=GMW+"?"+new URLSearchParams({bbox:b.join(","),limit:1000,f:"json"}),partial=false;
@@ -119,6 +128,6 @@ async function gmw(area){
  catch(e){return {points,status:"GMW-raadpleging onvolledig of niet beschikbaar; "+points.length+" monitoringputten opgehaald."};}
 }
 async function logo(){try{const r=await timedFetch("vendor/odnhn-logo.jpg",5000),bytes=new Uint8Array(await r.arrayBuffer()),img=await createImageBitmap(new Blob([bytes],{type:"image/jpeg"}));const result={width:img.width,height:img.height,hex:Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("")};img.close?.();return result}catch(e){return null}}
-async function prepare(data){const logoTask=logo();const extra=await gmw(data.area);data.gmwStatus=extra.status;data.wells=window.WellReport.build([...(data.area?.points||[]),...extra.points],data.area?.rows||[],data.context||{});const tasks={wellMap:makeMap({area:data.area,wells:data.wells,coord:data.coord,kind:"wells"})};if(data.trace?.origin&&data.trace?.path?.length)tasks.traceMap=makeMap({trace:data.trace,kind:"trace"});if(data.sewerNearby?.point)tasks.sewerMap=sewerMap(data.sewerNearby,data.area);if(data.sewerNearby?.autoTrace?.candidates?.length)tasks.autoTraceMap=sewerMap(data.sewerNearby,data.area,true);if(data.flowSituation?.point&&!data.flowSituation.busy)tasks.flowMap=flowMap(data.flowSituation,data.area,data.wells);const keys=Object.keys(tasks),results=await Promise.allSettled(Object.values(tasks));keys.forEach((k,i)=>data[k]=results[i]?.status==="fulfilled"?results[i].value:null);data.logo=await logoTask;return data;}
+async function prepare(data){const logoTask=logo();const extra=await gmw(data.area);data.gmwStatus=extra.status;data.wells=window.WellReport.build([...(data.area?.points||[]),...extra.points],data.area?.rows||[],data.context||{});const tasks={wellMap:makeMap({area:data.area,wells:data.wells,coord:data.coord,kind:"wells"})};if(data.trace?.origin&&data.trace?.path?.length)tasks.traceMap=makeMap({trace:data.trace,kind:"trace"});if(data.sewerNearby?.point)tasks.sewerMap=sewerMap(data.sewerNearby,data.area);if(data.sewerNearby?.autoTrace?.candidates?.length)tasks.autoTraceMap=sewerMap(data.sewerNearby,data.area,true);if(data.flowSituation?.point&&!data.flowSituation.busy)tasks.flowMap=flowMap(data.flowSituation,data.area,data.wells);if(data.transport&&!data.transport.pending&&data.transport.wells?.length)tasks.transportMap=transportMap(data.transport,data.area);const keys=Object.keys(tasks),results=await Promise.allSettled(Object.values(tasks));keys.forEach((k,i)=>data[k]=results[i]?.status==="fulfilled"?results[i].value:null);data.logo=await logoTask;return data;}
 window.ReportMaps={prepare,extent,contains,world,sewerMap,flowMap};
 })();

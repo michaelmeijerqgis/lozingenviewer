@@ -181,6 +181,22 @@ function createPdf(data,blocks=null){
   heading("Geohydrologische situatie");para("Geen stromingsanalyse uitgevoerd.",{size:9,color:C.muted});
   for(const title of ["Grondwaterstand en kwel","Lokale indicatie uit BRO GLD","Kaart grondwaterstroming"]){heading(title);para("Geen gegevens beschikbaar.",{size:9,color:C.muted});}
  }
+ {
+  const t=data.transport,T=window.TransportCheck,f=x=>Number.isFinite(x)?x.toLocaleString("nl-NL",{maximumSignificantDigits:3}):"–";
+  subheading("Stromingssnelheid en verspreidingssignalering");
+  if(!t||t.pending){para(t?.status||"Geen stromingsscreening beschikbaar.",{size:9,color:C.muted});}
+  else{
+   para(t.status,{size:9});para("REGIS II v2.2 (100 m raster); GeoTOP (100 x 100 x 0,5 m). LHM 2011–2018 en waar beschikbaar lokale BRO GLD-gradiënt. Effectieve porositeit "+f(t.o.lo*100)+"–"+f(t.o.hi*100)+"% (rekenaanname). Poriewatersnelheid = K x verhang / effectieve porositeit. Bandbreedte op basis van porositeit en, waar beschikbaar, REGIS K ± standaardafwijking; geen betrouwbaarheidsinterval.",{size:9});
+   table(["Model / REGIS","K (m/d)","Verhang (m/km)","m/jaar (band)","GeoTOP lithologie"],[112,55,80,100,162],t.scenarios.map(s=>[s.label+" / "+s.unit,f(s.k),f(s.gradient)+" · "+s.gradientSource,T.vel(s.v)+(s.v&&!s.v.hasSd?" (K vast)":"") ,s.material]));
+   para(t.targetText,{size:9,bold:true});
+   if(t.pump)para("Volume-equivalente scenarioafstand: "+f(t.pump.low)+"–"+f(t.pump.high)+" m bij "+f(t.pump.volume)+" m³ onttrekking en "+f(t.pump.b)+" m effectieve dikte. Niet gelijk aan een verlagingscontour of invanggebied.",{size:9});else para(t.pumpText,{size:9});
+   table(["Peilbuis / filter","Stoffen met overschrijding","m/jaar (band)","Richting / pakket","Reistijd"],[115,112,80,132,70],t.wells.map(w=>[w.label,w.substances.join(", "),T.vel(w.velocity),w.reason+(w.pump?" · "+w.pump:""),T.times(w)]));
+   if(!t.wells.length)para("Geen filters met aangetoonde overschrijding gevonden binnen de meegenomen onderzoeken.",{size:9});
+   if(!t.complete)para("SAD-raadpleging is onvolledig; signalering kan onvolledig zijn.",{size:9,color:C.amber});
+   para("Filterdieptes ten opzichte van maaiveld zijn indicatief omgerekend met het REGIS-modelmaaiveld. Reistijden gelden alleen voor natuurlijke, rechte stroomlijnen die het onderzoeksgebied kruisen, bij overeenkomstig modelpakket. Geen bewijs voor hydraulische continuïteit of werkelijke verontreinigingsverspreiding; sorptie, afbraak, heterogeniteit en invloed van bemaling zijn niet gemodelleerd.",{size:9,color:C.muted});
+   if(data.transportMap){need(100);subheading("Kaart indicatieve verspreidingssignalering");mapBlock(data.transportMap);para("Legenda: rode cirkel = peilbuis met aangetoonde overschrijding; paarse streeplijn = gelijk modelpakket (indicatief); grijsblauwe streeplijn = lokale richting, geen koppeling; groene contour = onderzoeksgebied; donkere ruit = referentiepunt; okergele stippelcirkel (indien aanwezig) = volume-equivalente scenarioafstand, geen invanggebied.",{size:9,color:C.muted});}
+  }
+ }
  need(245);heading("Resultaten en aandachtspunten");
  for(const r of (data.result||[]).filter(r=>!/^Historische (grondwaterkwaliteit|meetwaarden)/.test(r.title))){para(r.title,{bold:true,size:10,after:2});para(r.text);}
  if((data.ruleTable||[]).length){subheading("Grenswaarden volgens gekozen HHNK-watercategorie");for(const [a,b] of data.ruleTable)kv(a,b);}
