@@ -1,0 +1,22 @@
+const assert=require("node:assert/strict");global.window={};require("../pumping.js");
+const P=window.PumpingScreen,almost=(a,b,tol=1e-8)=>assert.ok(Math.abs(a-b)<=tol*Math.abs(b),a+" != "+b);
+// Reference values independently obtained from scipy.special.exp1.
+almost(P.wellFunction(.1),1.8229239584193906);almost(P.wellFunction(1),.2193839343955205);almost(P.wellFunction(1.1),.18599090453604017);almost(P.wellFunction(10),4.156968929685325e-6);
+const opt={pump:true,mode:"confined",modelConfirmed:true,top:-1,bottom:-2,q:3,h:840,b:5,storage:.001,lowering:.5,threshold:.05,localK:15};
+const context={point:[5,52],origin:"midden onderzoeksgebied (indicatief)"},x=P.scenario(opt,context).result;
+almost(x.radius,2125.0407363214267);almost(P.drawdown(x,x.radius),.05);assert.ok(P.drawdown(x,x.radius/2)>.05);assert.ok(P.drawdown(x,x.radius*2)<.05);
+assert.equal(P.scenario({...opt,storage:null},context).result,null);
+assert.equal(P.scenario({...opt,threshold:1},context).result,null);
+assert.equal(P.scenario({...opt,modelConfirmed:false},context).result,null);
+assert.equal(P.scenario({...opt,pump:false},context).result,null);
+assert.equal(P.scenario({...opt,localK:0},context).result,null);
+assert.equal(P.scenario({...opt,localK:null},context).result,null);
+assert.equal(P.scenario({...opt,localK:null},{...context,target:{u:{k:15}},material:"discordant"}).result,null);
+assert.ok(P.scenario({...opt,localK:null},{...context,target:{u:{k:15}}}).result);
+assert.equal(P.scenario(opt,{...context,origin:"lozingspunt (indicatief)"}).result,null);
+assert.equal(P.scenario({...opt,top:null},context).result,null);
+assert.equal(P.scenario({...opt,mode:"unconfined",storage:.2,lowering:1},context).result,null);
+const y=P.scenario({...opt,mode:"unconfined",storage:.2},context).result;almost(y.radius,150.26307149505345);
+assert.ok(P.contour({...opt,k:15,h:1680}).radius>x.radius);
+assert.ok(P.contour({...opt,k:15,q:6}).radius>x.radius);
+console.log("Theis numerical validation, field requirements, confined and conditional unconfined scenarios passed");

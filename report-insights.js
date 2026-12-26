@@ -21,6 +21,39 @@ function distanceLabel(r){
 function depthLabel(r){return r.upper!==""&&r.upper!=null&&r.lower!==""&&r.lower!=null&&r.reference?String(r.upper).replace(".",",")+"–"+String(r.lower).replace(".",",")+" "+(r.reference==="maaiveld"&&(!r.filterUnit||r.filterUnit==="m")?"m-mv":(r.filterUnit||"m")+" "+r.reference):"Onbekend";}
 function travel(v,h){h=num(h);if(!v||!Number.isFinite(h)||h<=0||![v.low,v.mid,v.high].every(Number.isFinite))return null;return {low:v.low*h/24,mid:v.mid*h/24,high:v.high*h/24};}
 const distanceText=(v,h)=>{const a=travel(v,h);return a?fmt(a.mid)+" m ("+fmt(a.low)+"–"+fmt(a.high)+")":"Niet berekend";};
+const range=(min,max,suffix)=>fmt(min)+(Math.abs(min-max)<1e-10?"":"–"+fmt(max))+" "+suffix;
+function flowOverview(t,h){
+ const available=t&&!t.pending?(t.scenarios||[]).filter(s=>s.v&&[s.v.low,s.v.mid,s.v.high,s.top,s.bottom].every(Number.isFinite)):[];
+ const matched=t?.targetKnown&&t.targetMaterial!=="discordant"?available.filter(s=>s.layer===t.targetLayer&&s.unit===t.targetUnit&&Number.isFinite(t.o?.top)&&Number.isFinite(t.o?.bottom)&&t.o.top<=s.top&&t.o.bottom>=s.bottom):[];
+ const selected=matched.length===1,scenarios=selected?matched:available,vel=scenarios.map(s=>s.v),dist=vel.map(v=>travel(v,h)).filter(Boolean);
+ const rows=[["Lozingsduur",Number.isFinite(num(h))&&num(h)>=0?fmt(num(h)/24)+" dagen ("+fmt(num(h))+" uur)":"Onbekend"],["Onttrekkingspakket",selected?"Modelkoppeling: "+matched[0].unit+" / WVP"+matched[0].layer:"Niet eenduidig gekoppeld aan een berekende laag"]];
+ rows.push(["Ondiep / freatisch grondwater","Niet afzonderlijk vastgesteld met deze regionale berekening"]);
+ if(vel.length){
+  rows.push(["Diepte van berekende laag/lagen",fmt(Math.max(...scenarios.map(x=>x.top)))+" tot "+fmt(Math.min(...scenarios.map(x=>x.bottom)))+" m NAP"+(selected?" (gekoppelde modellaag)":" (regionale scenario's; niet bevestigd voor bemaling)")]);
+  rows.push(["Natuurlijke snelheid",range(Math.min(...vel.map(v=>v.mid*365)),Math.max(...vel.map(v=>v.mid*365)),"m/jaar")+" (centrale schattingen)"]);
+  rows.push(["Natuurlijke afstand in lozingsduur",dist.length?range(Math.min(...dist.map(d=>d.mid)),Math.max(...dist.map(d=>d.mid)),"m")+" (centrale schattingen)":"Niet berekend"]);
+  rows.push(["Indicatieve bandbreedte afstand",dist.length?range(Math.min(...dist.map(d=>d.low)),Math.max(...dist.map(d=>d.high)),"m")+" (scenario's, geen betrouwbaarheidsinterval)":"Niet berekend"]);
+ }else rows.push(["Natuurlijke snelheid en afstand","Niet vastgesteld"]);
+ if(available.some(s=>s.materialFlag==="discordant"||window.TransportCheck?.materialFlag(s.material)==="discordant"))rows.push(["Controle bodemopbouw","Ten minste één REGIS-zandlaag heeft in GeoTOP alleen klei/organisch of kleiig materiaal. Model-K is niet de gemeten doorlatendheid van die grondsoort. Controleer lokale boorprofielen."]);
+ return {selected,rows};
+}
+function drawdownText(d){
+ if(!d)return "Niet berekend";
+ return "Indicatieve afstand tot "+fmt(d.threshold)+" m verlaging: "+(d.radius<.01?"minder dan 0,01":fmt(d.radius))+" m vanaf de equivalente onttrekking ("+fmt(d.t)+" dagen; "+(d.mode==="unconfined"?"lineaire freatische benadering":"Theis, afgesloten pakket")+"). Geen invangzone of gemeten verlagingscontour.";
+}
+function locationText(w){return w.distance+(Number.isFinite(w.refDistance)?" · "+fmt(w.refDistance)+" m vanaf referentie":"");}
+function naturalText(w){
+ const model=w.unit?"WVP"+w.model+" / "+w.unit:"Pakket onbekend",bearing=Number.isFinite(w.angle)?(w.compass||Math.round(w.angle)+"°"):"Richting onbekend";
+ const route=w.position?"; "+w.position:"";
+ const time=w.time?(Number.isFinite(w.time.mid)?fmt(w.time.mid)+" dagen centraal; ":"")+fmt(w.time.min)+"–"+(w.time.max==null?"onbegrensd":fmt(w.time.max))+" dagen (water tot gebiedsgrens)":"Reistijd niet vastgesteld";
+ return bearing+(Number.isFinite(w.angle)?" (LHM)":"")+route+" · "+model+" · "+time+(!w.linked&&w.reason?" · "+w.reason:"");
+}
+function wellAdvice(w){
+ if(w.reason==="Registratie in onderzoek")return "Registratie in onderzoek: controleer de bron.";
+ const contour=w.contourRelation?(w.contourRelation+(w.linked?" · zelfde modelpakket":" · pakketkoppeling onbekend")+(Number.isFinite(w.drawdown)?" · ca. "+fmt(w.drawdown)+" m berekende verlaging":"")):"Geen verlagingsscenario voor dit filter";
+ const attention=w.distance==="Binnen werkgebied"||w.linked&&w.contourRelation?.startsWith("Binnen")?"Nader beoordelen: actuele kwaliteit en bemalingsadvies.":!w.linked?"Invloed niet uitgesloten; controleer filterdiepte.":w.time?"Natuurlijke aankomst mogelijk; invloed bemaling niet vastgesteld.":"Invloed bemaling niet uitgesloten.";
+ return contour+". "+attention;
+}
 function summarize(data,wells){
  const area=data.area||{},rows=area.rows||[],ctx=data.context||{},wr=W();
  wells=wells||wr.build(area.points||[],rows,ctx);const over=wr.table(wells,"above"),tests=rows.flatMap(r=>wr.checks(r,ctx)),certain=["above","below","censored"],comp=tests.filter(t=>certain.includes(t.state)),uncertain=tests.filter(t=>["limit_high","uncertain"].includes(t.state)),groups=categories.map(g=>{const higher=over.filter(v=>g.keys.includes(v.key)),relevant=tests.filter(t=>g.keys.includes(t.key)),applicable=g.label!=="HHNK-advies"||["hem","opp","unknown"].includes(ctx.route);return {...g,higher,substances:uniq(higher.map(x=>x.substance)),wellCount:uniq(higher.map(x=>x.wellKey)).length,comparable:relevant.filter(t=>certain.includes(t.state)).length,uncertain:relevant.filter(t=>["limit_high","uncertain"].includes(t.state)).length,applicable};});
@@ -35,7 +68,7 @@ function summarize(data,wells){
   else if(m.time)interpretation="Indicatieve natuurlijke stroomlijn bereikt de gebiedsgrens. Reistijd betreft water, niet stoftransport of stroming tijdens bemaling.";
   else interpretation="Zelfde modelpakket; geen berekende natuurlijke aankomst bij de gebiedsgrens. Beïnvloeding door bemaling blijft mogelijk.";
   const reason=m?.reason||(r.review==="ja"?"Registratie in onderzoek":t?.pending?"Stromingsscreening nog niet afgerond":"Geen eenduidige stromingsscreening beschikbaar");
-  return {code:v.well.code,well:v.well.well||r.well||"Onbekend",broId:r.broId,filter:r.filter||r.filterId||"Onbekend",depth:depthLabel(r),distance:near,dates:date.length?date[0]+(date.length>1?" t/m "+date.at(-1):""):"Onbekend",substances:uniq(v.substances).sort(),reason,angle:m?.angle,compass:m?.compass,model:m?.modelLayer,unit:m?.unit,linked:!!m?.linked,velocity:m?.velocity,time:m?.time,pump:m?.pump,interpretation,m};
+  return {code:v.well.code,well:v.well.well||r.well||"Onbekend",broId:r.broId,filter:r.filter||r.filterId||"Onbekend",depth:depthLabel(r),distance:near,dates:date.length?date[0]+(date.length>1?" t/m "+date.at(-1):""):"Onbekend",substances:uniq(v.substances).sort(),reason,angle:m?.angle,compass:m?.compass,model:m?.modelLayer,unit:m?.unit,linked:!!m?.linked,velocity:m?.velocity,time:m?.time,pump:m?.pump,position:m?.position,refDistance:m?.refDistance,contourRelation:m?.contourRelation,drawdown:m?.drawdown,interpretation,m};
  });
  const incomplete=!area.complete||area.searchState!=="ready"||!comp.length||uncertain.length>0;
  const actual=data.plus?.actual||[],actualAbove=actual.some(a=>a.state==="Overschrijding");
@@ -54,6 +87,8 @@ function summarize(data,wells){
  if(incomplete)actions.push(!comp.length?"Onvoldoende eenduidig vergelijkbare historische meetgegevens.":"Beoordeling beperkt door "+(!area.complete?"bronraadpleging of selectie":"rapportagegrenzen of onzekere vergelijkingen")+".");
  if(locUnknown)actions.push("Lozingspunt en feitelijke aansluiting/uitmonding nog niet bevestigd.");
  if(transportUnknown)actions.push("Invloed op de bemaling niet vastgesteld; controleer onttrekkingsdiepte en grondwaterstroming op die diepte.");
+ if(details.some(d=>d.contourRelation?.startsWith("Binnen")&&d.linked))actions.push("Historische overschrijding in hetzelfde modelpakket binnen de indicatieve verlagingscontour: beoordeel invloed met een bemalingsadvies en actuele analyses.");
+ if(t?.drawdown?.result&&t.drawdown.result.radius>(area.searchBuffer||0))actions.push("De berekende straal vanaf de referentielocatie is groter dan de ingestelde zoekbuffer; controleer of het onderzoeksgebied voldoende dekking biedt.");
  if(!actual.length)actions.push("Geen actuele lozingswatermetingen ingevoerd.");
  if(positiveSignal||data.plus?.sites?.length)actions.push("Bekijk de geregistreerde locatie- en beschermingssignalen.");
  if(signalIssues.length)actions.push("Controleer nog niet beschikbare of onzekere locatiebronnen.");
@@ -61,5 +96,5 @@ function summarize(data,wells){
  if(!actions.length)actions.push("Geen specifieke signalen binnen de beoordeelde gegevens; dit is geen toestemming om te lozen.");
  return {status,actions,details,groups,wells,tests,over,uncertain:uncertain.length,uniqueSubstances:uniq(over.map(x=>x.substance)),higherWells:uniq(over.map(x=>x.wellKey)).length,coverage:area.complete?"Opvraging binnen gekozen selectie afgerond":"Bronraadpleging beperkt of niet afgerond",actual};
 }
-window.ReportInsights={categories,filterKey,depthLabel,distanceLabel,travel,distanceText,fmt,summarize,coord};
+window.ReportInsights={categories,filterKey,depthLabel,distanceLabel,travel,distanceText,fmt,summarize,coord,flowOverview,drawdownText,locationText,naturalText,wellAdvice};
 })();

@@ -159,7 +159,7 @@ function createPdf(data,blocks=null){
    if(ml?.outlet)leg.push({label:"Lozingspunt",color:"343E51",shape:"diamond"});
    if(ml?.linked)leg.push({label:"Natuurlijke richting, gelijk modelpakket",color:"82368C",shape:"dash"});
    if(ml?.local)leg.push({label:"Richting op filterdiepte; onttrekking niet gekoppeld",color:"667B83",shape:"dash"});
-   if(ml?.pump)leg.push({label:"Volume-equivalente scenarioafstand (geen invangzone)",color:"AD731A",shape:"dash"});
+
    if(leg.length)drawMapLegend(leg,2);
    if(wm.outletIncluded===false)para("Lozingspunt buiten het kaartvenster om peilbuizen leesbaar te houden.",{size:9,color:C.muted});
    if(wm.omitted)para(wm.omitted+" label(s) niet geplaatst wegens overlap; zie peilbuizenoverzicht of Excel.",{size:9,color:C.muted});
@@ -169,28 +169,36 @@ function createPdf(data,blocks=null){
  }else{heading("Kaart grondwaterkwaliteit en verspreiding");para("Geen kaart beschikbaar; geen locatie geselecteerd.",{size:9});}
  if(data.gmwStatus&&technical)para(data.gmwStatus,{size:9,color:C.muted});
  const s=data.flowSituation,t=data.transport;
- subheading("Verspreidingssignalering");
- if(s?.model?.some(m=>Number.isFinite(m.angle)))para("Regionale, langjarige LHM-richting: "+s.model.filter(m=>Number.isFinite(m.angle)).map(m=>"WVP"+m.layer+" "+(m.compass||"")+" ("+Math.round(m.angle)+"°)").join(" · ")+". Een regionale pakketwaarde geldt niet automatisch voor ondiep grondwater.",{size:9});
+ need(265);heading("Grondwaterstroming en mogelijke invloed van verontreinigingen");
+ const overview=I.flowOverview(t,h);
+ table(["Onderdeel","Resultaat"],[180,329.28],overview.rows,{size:9});
+ para("De natuurlijke afstand is de verplaatsing van water zonder nieuwe onttrekking, niet de afstand waarover een verontreiniging of bemaling invloed heeft.",{size:9,bold:true});
+ if(s?.model?.some(m=>Number.isFinite(m.angle)))para("Regionale LHM-richting: "+s.model.filter(m=>Number.isFinite(m.angle)).map(m=>"WVP"+m.layer+" "+(m.compass||"")+" ("+Math.round(m.angle)+"°)").join(" · ")+". De richting in ondiep grondwater kan afwijken.",{size:9});
  else para("Regionale stromingsrichting niet beschikbaar.",{size:9});
+ need(t?.drawdown?.result?175:75);subheading("Indicatieve invloed van bemaling");
+ const dd=t?.drawdown?.result;
+ if(dd){
+  table(["Onderdeel","Resultaat"],[180,329.28],[
+   ["Verlagingsscenario",I.drawdownText(dd)],
+   ["Referentielocatie",dd.origin+"; equivalente puntonttrekking"],
+   ["Invoer",fmt(dd.Q/24)+" m³/u · "+fmt(dd.t)+" dagen · gewenste verlaging "+fmt(dd.lowering)+" m · pakketdikte "+fmt(dd.b)+" m · K "+fmt(dd.k)+" m/d ("+dd.source+") · "+(dd.mode==="unconfined"?"Sy":"S")+" "+fmt(dd.storage)]
+  ],{size:9});
+  para("Rekencontour voor een gekozen verlaging, geen begrenzing van het feitelijke invloedsgebied. Geen berekening van invang, stoftransport of effecten van waterlopen, lekkage, wanden en andere onttrekkingen. Bij een afgesloten pakket betreft dit stijghoogteverlaging, niet rechtstreeks de freatische grondwaterstand. De gewenste verlaging zelf is niet geverifieerd.",{size:9,color:C.muted});
+  if(data.pumpMap){need(330);subheading("Kaart indicatieve verlagingscontour");mapBlock(data.pumpMap);drawMapLegend([{label:"Verlagingscontour (scenario, geen invanggebied)",color:"AD731A",shape:"dash"},{label:"Equivalente onttrekkingslocatie",color:"AD731A",shape:"diamond"},{label:"Onderzoeksgebied",color:"097A6C",shape:"line"},...wellLegend.filter((v,i)=>wells.some(w=>w.xy&&w.source!=="GMW"&&(w.state==="uncertain"?"none":w.state)===["above","limit_high","below","none"][i])),...(wells.some(w=>w.xy&&w.source==="GMW")?[{label:"BRO GMW-monitoringput",color:"829295",shape:"diamond"}]:[])],2);}
+  else if(dd.radius>5000||dd.radius<.01)para("Contour niet op schaal in kaart gebracht (buiten kaartbereik).",{size:9});else para("Kaart van het verlagingsscenario niet beschikbaar.",{size:9,color:C.muted});
+ }else para("Niet berekend: "+(t?.drawdown?.reason||"Onvoldoende gegevens over de onttrekking en hydraulische eigenschappen.")+" Invloed van bemaling is hiermee niet uitgesloten.",{size:9,bold:true});
+ if(t?.status&&t.status!=="Indicatieve screening afgerond.")para(t.status,{size:8.5,color:C.muted});
+ need(summary.details.length?160:65);subheading("Historische peilbuizen met aangetoonde hogere waarden");
  if(summary.details.length){
-  table(["Peilbuis / ligging / datum","Filter / stoffen hoger","Natuurlijke richting / reistijd"],[160,164,185.28],summary.details.map(w=>[
-   w.code+" · "+w.well+" / "+w.filter+" | "+w.distance+" | "+w.dates,
+  table(["Peilbuis / ligging / datum","Filter / stoffen hoger","Natuurlijke stroming / reistijd","Bemaling / aandachtspunt"],[116,108,125,160.28],summary.details.map(w=>[
+   w.code+" · "+w.well+" / "+w.filter+" | "+I.locationText(w)+" | "+w.dates,
    w.depth+" | "+w.substances.join(", "),
-   (Number.isFinite(w.angle)?(w.compass||"")+" ("+Math.round(w.angle)+"°), WVP"+w.model+" / "+w.unit:"Niet vastgesteld")+" | "+w.reason+" | "+(w.time?T.times(w.m):"Reistijd niet bepaalbaar")
-  ]),{size:9});
-  for(const w of summary.details)para(w.code+" / "+w.filter+": "+w.interpretation,{size:9,leading:12,after:4});
+   I.naturalText(w),
+   I.wellAdvice(w)
+  ]),{size:8.5});
+  para("Afstand buiten werkgebied is tot de gebiedsgrens; afstand vanaf referentie is tot het indicatieve middelpunt. Reistijd betreft water langs een vereenvoudigde natuurlijke stroomlijn. Controleer de actuele grondwaterkwaliteit en onttrekkingsdiepte. Buiten een contour of in een andere modellaag betekent niet veilig.",{size:9,color:C.muted});
  }else para("Geen filters met aangetoonde overschrijding in de meegenomen historische meetgegevens. Dit sluit verontreiniging niet uit.",{size:9});
- if(t?.targetText)para(t.targetText,{size:9,bold:true});else para(t?.status||"Onttrekkingspakket niet vastgesteld.",{size:9,bold:true});
- if(t?.pump)para("Volume-equivalente scenarioafstand: "+fmt(t.pump.low)+"–"+fmt(t.pump.high)+" m ("+fmt(t.pump.volume)+" m³; effectieve dikte "+fmt(t.pump.b)+" m). Geen invangzone of verlagingscontour.",{size:9});
- else para("Invloed bemaling: niet doorgerekend. Onttrekkingsdiepte, werkelijk debiet, duur en effectieve pakketdikte zijn nodig voor een volumescenario; een invanggebied vereist een afzonderlijke beoordeling.",{size:9,color:C.muted});
- if(t&&!t.pending&&t.scenarios?.some(v=>v.v)&&validDuration){
-  const applicable=t.targetKnown?t.scenarios.filter(v=>v.v&&v.unit===t.targetUnit&&v.layer===t.targetLayer&&t.o.top<=v.top&&t.o.bottom>=v.bottom):[];
-  // Alleen bij eenduidige onttrekking een specifiek scenario in de korte rapportage.
-  if(!technical&&applicable.length===1)para("Natuurlijke waterverplaatsing in de opgegeven lozingsduur ("+duration+"), "+applicable[0].unit+": "+I.distanceText(applicable[0].v,h)+". Geen bemalings- of stoftransportberekening.",{size:9});
-  else if(!technical&&t.targetKnown)para("Pakketafhankelijke rekenafstanden: zie technisch rapport.",{size:9,color:C.muted});
- }
- if(t&&!t.pending&&t.status&&t.status!=="Indicatieve screening afgerond.")para(t.status,{size:8.5,color:C.muted});
-
+ 
  // Lozingsroute: de korte variant toont de dichtstbijzijnde leidingen en
  // kandidaat-watercategorieën; technische variant ook volledig netwerktracé.
  if(data.sewerNearby){
@@ -232,13 +240,7 @@ function createPdf(data,blocks=null){
    }else para("Geen lokale analyse beschikbaar.",{size:9});
    if(data.flowMap){need(365);subheading("Kaart grondwaterstroming");para(data.flowMap.label+" – regionaal model",{size:9,bold:true});mapBlock(data.flowMap);para("Isohypsen (m NAP) en pijlen volgen afname van stijghoogte; paarse ruiten/pijl indien gebruikte lokale BRO-metingen/indicatie. Donkere ruit: referentielocatie; groene contour: onderzoeksgebied. Gekleurde cirkels: SAD-peilbuizen (niet noodzakelijk hetzelfde pakket).",{size:9,color:C.muted});}
   }else para(s?.busy?"Stromingsanalyse nog in uitvoering.":"Geen stromingsanalyse beschikbaar.",{size:9});
-  subheading("Stromingssnelheid en natuurlijke verplaatsing");
-  if(t&&!t.pending){
-   para("REGIS II v2.2 (100 m raster), GeoTOP (100 × 100 × 0,5 m), LHM 2011–2018 / lokale BRO GLD-gradiënt. Effectieve porositeit: "+fmt(t.o.lo*100)+"–"+fmt(t.o.hi*100)+"% (aanname). Poriewatersnelheid = K × verhang / porositeit. Bandbreedte K ± standaardafwijking indien beschikbaar; geen betrouwbaarheidsinterval.",{size:9});
-   table(["Model / REGIS / diepte m NAP","GeoTOP / K (m/d)","Verhang m/km","m/jaar (band)","Afstand in lozingsduur"],[134,125,75,86,89.28],(t.scenarios||[]).map(v=>[v.label+" / "+v.unit+" / "+fmt(v.top)+"–"+fmt(v.bottom),v.material+" · K "+fmt(v.k),fmt(v.gradient)+" · "+v.gradientSource,T.vel(v.v)+(v.v&&!v.v.hasSd?" (K vast)":""),I.distanceText(v.v,h)]),{size:8.5});
-   if(summary.details.some(w=>w.velocity))table(["Peilbuis / filter","Snelheid m/jaar (band)","Natuurlijke afstand lozingsduur","Scenario / reistijd"],[125,110,120,154.28],summary.details.filter(w=>w.velocity).map(w=>[w.code+" / "+w.filter,T.vel(w.velocity),I.distanceText(w.velocity,h),w.reason+" · "+T.times(w.m||{})+(w.pump?" · "+w.pump:"")]));
-   para("Afstand gedurende opgegeven lozingsduur ("+duration+") is uitsluitend natuurlijke waterverplaatsing in een modelpakket. Geen voorspelling van stoftransport, concentratie, afbraak, sorptie, hydraulische continuïteit of invloed van bemaling. Filterdiepten t.o.v. maaiveld zijn indicatief omgerekend met REGIS-modelmaaiveld.",{size:9,color:C.muted});
-  }else para(t?.status||"Stromingsscreening niet beschikbaar.",{size:9});
+
  }
  heading("Resultaten en aandachtspunten");
  const rules=(data.result||[]).filter(r=>!/^Historische (grondwaterkwaliteit|meetwaarden)|^Totaal lozingsvolume|^Lozingspunt niet opgegeven/.test(r.title));
@@ -274,8 +276,20 @@ function createPdf(data,blocks=null){
   ]),{size:8.5});
   if(!rows.length)para("Geen historische meetgegevens beschikbaar.",{size:9});
  }else para("Volledige historische analyseresultaten: afzonderlijk downloadbaar als Excel. "+(technical?"Selecteer eventueel de analysebijlage bij de export.":""),{size:9,color:C.muted});
+ if(technical){
+  heading("Technische bijlage – Berekeningen grondwaterstroming en bemaling");
+  subheading("Stromingssnelheid en natuurlijke verplaatsing");
+  if(t&&!t.pending){
+   para("REGIS II v2.2 (100 m raster), GeoTOP (100 × 100 × 0,5 m), LHM 2011–2018 / lokale BRO GLD-gradiënt. Effectieve porositeit: "+fmt(t.o.lo*100)+"–"+fmt(t.o.hi*100)+"% (aanname). Poriewatersnelheid = K × verhang / porositeit. Bandbreedte K ± standaardafwijking indien beschikbaar; geen betrouwbaarheidsinterval.",{size:9});
+   table(["Model / REGIS / diepte m NAP","GeoTOP / REGIS K (m/d)","Verhang m/km","m/jaar (band)","Afstand in lozingsduur"],[134,125,75,86,89.28],(t.scenarios||[]).map(v=>[v.label+" / "+v.unit+" / "+fmt(v.top)+"–"+fmt(v.bottom),v.material+(v.materialFlag?" (controle lokale lithologie)":"")+" · REGIS K "+fmt(v.k),fmt(v.gradient)+" · "+v.gradientSource,T.vel(v.v)+(v.v&&!v.v.hasSd?" (K vast)":""),I.distanceText(v.v,h)]),{size:8.5});
+   if(summary.details.some(w=>w.velocity))table(["Peilbuis / filter","Snelheid m/jaar (band)","Natuurlijke afstand lozingsduur","Scenario / reistijd"],[125,110,120,154.28],summary.details.filter(w=>w.velocity).map(w=>[w.code+" / "+w.filter,T.vel(w.velocity),I.distanceText(w.velocity,h),w.reason+" · "+T.times(w.m||{})+(w.pump?" · "+w.pump:"")]));
+   para("Afstand gedurende opgegeven lozingsduur ("+duration+") is uitsluitend natuurlijke waterverplaatsing in een modelpakket. Geen voorspelling van stoftransport, concentratie, afbraak, sorptie, hydraulische continuïteit of invloed van bemaling. Filterdiepten t.o.v. maaiveld zijn indicatief omgerekend met REGIS-modelmaaiveld.",{size:9,color:C.muted});
+   if(t.pump)para("Volume-equivalente scenarioafstand: "+fmt(t.pump.low)+"–"+fmt(t.pump.high)+" m ("+fmt(t.pump.volume)+" m³; effectieve dikte "+fmt(t.pump.b)+" m). Dit is de straal van een denkbeeldige cilinder met hetzelfde poriewatervolume; geen invangzone.",{size:9});
+   if(dd)para("Verlagingsmodel: s = Q / (4 × pi × T) × E1(u), u = r²S/(4Tt), T = K × b. T = "+fmt(dd.T)+" m²/dag; constante onttrekking "+fmt(dd.Q)+" m³/dag. "+(dd.mode==="unconfined"?"Freatische linearisatie met Sy; gekozen verlaging maximaal 10% van verzadigde dikte. Werkelijke kleine verlaging niet geverifieerd.":"Afgesloten pakket, volkomen equivalente puntonttrekking.")+" Bron: USGS SIR 2017-5017; WRIR 89-4201.",{size:9});
+  }else para(t?.status||"Stromingsscreening niet beschikbaar.",{size:9});
+ }
  subheading("Bronnen en verantwoording");
- para("Lozingenviewer OD NHN · versie "+(data.plus?.version||"1.8.7")+" · "+(data.date||"")+" | BRO SAD, PDOK / Kadaster, HHNK GIO; grondwater: TNO-GDN (REGIS II, GeoTOP, NHI-LHM), BRO WDM/GLD, Klimaateffectatlas. Provinciale signalen: grondwaterbeschermingskaart en bodemvisie.",{size:8.5,leading:11});
+ para("Lozingenviewer OD NHN · versie "+(data.plus?.version||"1.8.8")+" · "+(data.date||"")+" | BRO SAD, PDOK / Kadaster, HHNK GIO; grondwater: TNO-GDN (REGIS II, GeoTOP, NHI-LHM), BRO WDM/GLD, Klimaateffectatlas. Provinciale signalen: grondwaterbeschermingskaart en bodemvisie.",{size:8.5,leading:11});
  para("Toetswaarden: aangeleverde toetswaardetabel, alleen eenduidig gekoppelde parameters, passende eenheden en hoedanigheden. Controleer geldende regels en toepasselijkheid: "+(data.law||"https://lokaleregelgeving.overheid.nl/CVDR702775")+".",{size:8.5,leading:11});
  para("Ondersteunende beoordeling, geen besluit, vergunning of waterkwaliteitsverklaring. Controleer representativiteit, actuele kwaliteit en de feitelijke lozingsroute.",{size:9,bold:true,color:C.teal});
  if(p.length)pages.push(p);
