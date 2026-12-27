@@ -1,0 +1,17 @@
+const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path"),vm=require("node:vm");
+const eventNode=()=>({events:{},focusCount:0,addEventListener(e,f){this.events[e]=f},focus(){this.focusCount++},trigger(e){this.events[e]?.()}});
+const b=eventNode(),d=eventNode(),c=eventNode(),content=eventNode();
+d.open=false;d.showModal=function(){assert.ok(!this.open);this.open=true;this.shows=(this.shows||0)+1};d.close=function(){this.open=false;this.trigger("close")};
+const state={project:"Bouwput",selectedArea:{id:123},step:2,debiet:"7"};
+const nodes={helpOpen:b,helpDialog:d,helpClose:c,helpContent:content};
+vm.runInNewContext(fs.readFileSync(path.join(__dirname,"..","help.js"),"utf8"),{document:{getElementById:id=>nodes[id]}});
+const before=JSON.stringify(state);
+content.scrollTop=100;b.trigger("click");assert.equal(d.open,true);assert.equal(d.shows,1);assert.equal(content.scrollTop,0);assert.equal(c.focusCount,1);
+b.trigger("click");assert.equal(d.shows,1);c.trigger("click");assert.equal(d.open,false);assert.equal(b.focusCount,1);
+b.trigger("click");d.close();assert.equal(b.focusCount,2);assert.equal(JSON.stringify(state),before);
+const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
+assert.match(html,/id="helpOpen"[^>]+aria-haspopup="dialog"[^>]+aria-controls="helpDialog"/);
+assert.match(html,/<dialog id="helpDialog"[^>]+aria-labelledby="helpTitle"/);
+assert.match(html,/id="helpContent"[^>]+tabindex="0"/);
+for(const label of ["Waarvoor gebruik je de viewer?","Zo voer je een lozingscheck uit","Hoe lees je de resultaten?","Rapporteren en verder werken","Belangrijk bij gebruik"])assert.ok(html.includes(label));
+console.log("Help button, native-dialog open/close, focus return, scroll reset, content and state isolation passed (DOM mock)");

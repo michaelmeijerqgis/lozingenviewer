@@ -289,7 +289,7 @@ function createPdf(data,blocks=null){
   }else para(t?.status||"Stromingsscreening niet beschikbaar.",{size:9});
  }
  subheading("Bronnen en verantwoording");
- para("Lozingenviewer OD NHN · versie "+(data.plus?.version||"1.8.8")+" · "+(data.date||"")+" | BRO SAD, PDOK / Kadaster, HHNK GIO; grondwater: TNO-GDN (REGIS II, GeoTOP, NHI-LHM), BRO WDM/GLD, Klimaateffectatlas. Provinciale signalen: grondwaterbeschermingskaart en bodemvisie.",{size:8.5,leading:11});
+ para("Lozingenviewer OD NHN · versie "+(data.plus?.version||"1.8.9")+" · "+(data.date||"")+" | BRO SAD, PDOK / Kadaster, HHNK GIO; grondwater: TNO-GDN (REGIS II, GeoTOP, NHI-LHM), BRO WDM/GLD, Klimaateffectatlas. Provinciale signalen: grondwaterbeschermingskaart en bodemvisie.",{size:8.5,leading:11});
  para("Toetswaarden: aangeleverde toetswaardetabel, alleen eenduidig gekoppelde parameters, passende eenheden en hoedanigheden. Controleer geldende regels en toepasselijkheid: "+(data.law||"https://lokaleregelgeving.overheid.nl/CVDR702775")+".",{size:8.5,leading:11});
  para("Ondersteunende beoordeling, geen besluit, vergunning of waterkwaliteitsverklaring. Controleer representativiteit, actuele kwaliteit en de feitelijke lozingsroute.",{size:9,bold:true,color:C.teal});
  if(p.length)pages.push(p);

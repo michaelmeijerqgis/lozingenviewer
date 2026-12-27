@@ -434,3 +434,8 @@ Bron: https://www.pdok.nl/ogc-webservices/-/article/bro-milieuhygi%C3%ABnisch-bo
 - Theis: s = Q/(4*pi*T)*E1(r²*S/(4*T*t)), T = K*b; numerieke oplossing voor de gekozen drempel. Bronnen: https://pubs.usgs.gov/sir/2017/5017/sir20175017.pdf en https://pubs.usgs.gov/wri/wrir89-4201/pdf/wrir_89-4201_a.pdf. Geen feitelijke invangzone, verlaging bij bouwput, stoftransport of juridisch invloedsgebied; vereenvoudigd homogeen radiaal model zonder randinvloeden. Voor freatische linearisatie is de werkelijke kleine verlaging niet geverifieerd. Volume-equivalente afstand blijft alleen als afzonderlijke achtergrondinformatie.
 - Contour op viewerkaart en aparte rapportkaart indien straal 0,01–5000 m; grotere/kleinere afstanden blijven als rekenresultaat zichtbaar maar zijn niet op kaart weergegeven. De grondwaterkwaliteitskaart blijft apart leesbaar. Controleer bron- en zoekbufferdekking; geen automatische uitbreiding of veiligheidsconclusie.
 - Tests: node tests/pumping.test.cjs, node tests/transport.test.cjs, node tests/report.test.cjs.
+
+## Versie 1.8.9 — Help & uitleg
+- Knop naast Kaartlagen en Lozingscheck, met een scrollbare handleiding in de eigen huisstijl.
+- Beschrijft het toepassingsgebied, de drie stappen van de lozingscheck, toetsuitkomsten en bronbeperkingen, grondwaterstroming, stoffenvracht, rapportage en lokaal opslaan/openen. Geen wijziging van toetscriteria of berekeningen.
+- De handleiding staat los van de werkstappen; openen/sluiten (ook via Escape) behoudt de invoer en kaartselecties.
