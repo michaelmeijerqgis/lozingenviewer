@@ -79,6 +79,7 @@ function renderSummary(s){
  const {area,wells,groups}=s,root=$("dashboardSummary");root.replaceChildren();
  const locInfo=opts.location(),info=window.ReportInsights?.summarize({area,context:s.ctx,transport:window.TransportCheck?.report(),plus:window.AssistPlus?.report(s.ctx,area),coord:locInfo.outlet},wells);if(info){const signal=el("div",null,"overall-signal");signal.dataset.status=info.status;signal.append(el("strong",info.status),el("small","Indicatief · geen besluit"));root.append(signal);}const metrics=el("div",null,"dashboard-metrics");
  const retrieved=area.searchState==="ready"||area.busy;addMetric(metrics,"Relevante onderzoeken",retrieved?fmt(area.studyStats?.included||0):"–");addMetric(metrics,"Peilbuizen met meetgegevens",retrieved?fmt(wells.filter(w=>w.count>0).length):"–");root.append(metrics);
+ if(area.bufferInfo&&window.SearchBuffer){const b=area.bufferInfo;root.append(el("p","Zoekbuffer: "+window.SearchBuffer.text(b),"caption"));const detail=el("details",null,"trace-panel"),header=el("summary","Onderbouwing zoekbuffer");detail.append(header,el("p",window.SearchBuffer.reasons(b),"caption"));root.append(detail);}
  const table=el("table",null,"summary-table"),body=el("tbody");table.append(body);
  for(const g of groups){
   let value=g.compared?(g.higher?fmt(g.substances)+" stof(fen) hoger":g.uncertain?"Geen hogere waarde aangetoond · onzeker":"Geen hogere waarde aangetoond"):"Niet beoordeelbaar";
@@ -121,7 +122,7 @@ function renderTests(){
  if(last){const nav=el("div",null,"result-pages"),prev=el("button","Vorige","secondary"),next=el("button","Volgende","secondary");prev.type=next.type="button";prev.disabled=page===0;next.disabled=page===last;prev.onclick=()=>{page--;renderTests();};next.onclick=()=>{page++;renderTests();};nav.append(prev,el("span",page+1+" / "+(last+1)),next);root.append(nav);}
 }
 function paint(){
- scheduled=false;if(!opts)return;simpleSummary();
+ scheduled=false;if(!opts)return;simpleSummary();window.refreshBufferUI?.();
  if(step!==3||!ran)return;const s=buildSnapshot();current=s;
  const a=s.area,near=window.SewerNearby?.report(),loc=opts.location();
  setProgress("sadProgress",a.busy?"Bezig…":!a.geometry?"Geen gebied":a.searchState==="error"?"Bronfout":a.complete?"Geraadpleegd":a.searchState==="ready"?"Onvolledig": "Nog niet opgehaald",a.busy?"busy":a.complete?"ready":"warn");

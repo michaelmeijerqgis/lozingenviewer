@@ -88,6 +88,8 @@ function summarize(data,wells){
  if(locUnknown)actions.push("Lozingspunt en feitelijke aansluiting/uitmonding nog niet bevestigd.");
  if(transportUnknown)actions.push("Invloed op de bemaling niet vastgesteld; controleer onttrekkingsdiepte en grondwaterstroming op die diepte.");
  if(details.some(d=>d.contourRelation?.startsWith("Binnen")&&d.linked))actions.push("Historische overschrijding in hetzelfde modelpakket binnen de indicatieve verlagingscontour: beoordeel invloed met een bemalingsadvies en actuele analyses.");
+ if(area.bufferInfo?.limited)actions.push("Berekende zoekafstand groter dan de browserlimiet; beoordeel de aanvullende omgeving afzonderlijk.");
+ if(area.bufferInfo?.stale)actions.push("Lozings- of bemalingsparameters gewijzigd; voer de automatische zoekbuffer opnieuw uit.");
  if(t?.drawdown?.result&&t.drawdown.result.radius>(area.searchBuffer||0))actions.push("De berekende straal vanaf de referentielocatie is groter dan de ingestelde zoekbuffer; controleer of het onderzoeksgebied voldoende dekking biedt.");
  if(!actual.length)actions.push("Geen actuele lozingswatermetingen ingevoerd.");
  if(positiveSignal||data.plus?.sites?.length)actions.push("Bekijk de geregistreerde locatie- en beschermingssignalen.");

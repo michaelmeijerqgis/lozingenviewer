@@ -39,8 +39,9 @@ function render(){const box=$("transportResults");box.replaceChildren();layer.cl
  if($("transportShowMap").checked){for(const w of state.wells){if(!valid(w.xy))continue;const tip=el("span",w.label+" — "+w.substances.join(", ")+" — "+w.reason);L.circleMarker([w.xy[1],w.xy[0]],{radius:6,color:"#fff",weight:1.5,fillColor:"#b33c32",fillOpacity:.9}).bindTooltip(tip).addTo(layer);if(w.end){L.polyline([w.xy,w.end].map(p=>[p[1],p[0]]),{color:w.linked?"#82368c":"#667b83",weight:2,dashArray:"6 5"}).bindTooltip(el("span","Indicatieve natuurlijke stroomlijn; geen pluim")).addTo(layer);const ang=Math.atan2((w.end[0]-w.xy[0])*Math.cos(w.xy[1]*Math.PI/180),w.end[1]-w.xy[1])*180/Math.PI;for(const a of [ang+155,ang+205])L.polyline([w.end,F().endpoint(w.end,a,8)].map(p=>[p[1],p[0]]),{color:w.linked?"#82368c":"#667b83",weight:2,interactive:false}).addTo(layer);}}
  if(state.drawdown?.result&&state.drawdown.result.radius>=.01&&state.drawdown.result.radius<=5000){const d=state.drawdown.result;L.circle([state.point[1],state.point[0]],{radius:d.radius,color:"#ad731a",weight:2,dashArray:"5 5",fill:false}).bindTooltip(el("span","Indicatieve "+fmt(d.threshold)+" m verlagingscontour – geen invanggebied")).addTo(layer);}}
 }
-async function calculate(x,id){const {f,a,o,rows}=x;if(!f?.point||f.busy){state=null;status(f?.busy?"Wachten op stromingsanalyse…":"Voer de lozingscheck uit.");return;}const targetIsWork=!/lozingspunt/i.test(f.origin||""),porosity=o.lo>0&&o.hi>=o.lo&&o.hi<1;state={pending:true,status:"REGIS II en GeoTOP worden opgevraagd…"};render();
- const p=await S().profile(f.point);if(id!==seq)return;
+async function referenceScenario(f,o){
+ const targetIsWork=!/lozingspunt/i.test(f.origin||""),porosity=o.lo>0&&o.hi>=o.lo&&o.hi<1;
+ const p=await S().profile(f.point);
  const models=(f.model||[]).filter(m=>interval(m.top,m.bottom)),target=targetIsWork?match(p,models,o.top,o.bottom):null,scenarios=[];
  for(const m of models)for(const u of p.regis?.layers||[]){if(!sand(u))continue;let top=Math.min(m.top,u.top),bottom=Math.max(m.bottom,u.bottom);if(top-bottom<.25)continue;const local=f.local?.results?.find(r=>r.layer===m.layer&&r.gradient>0&&Number.isFinite(r.angle)),gradient=local?.gradient??m.gradient;const material=S().material(p.geo,top,bottom);scenarios.push({layer:m.layer,label:F().LABELS[m.layer]||"LHM "+m.layer,unit:u.name,top,bottom,k:u.k,sd:u.sd,gradient,gradientSource:local?"BRO GLD (lokaal)":"LHM 2011–2018",v:porosity?speed(u.k,u.sd,gradient,o.lo,o.hi):null,material,materialFlag:materialFlag(material)});}
  const targetMaterial=target?materialFlag(S().material(p.geo,o.top,o.bottom)):null;
@@ -48,6 +49,16 @@ async function calculate(x,id){const {f,a,o,rows}=x;if(!f?.point||f.busy){state=
  const pump=target&&o.pump&&targetMaterial!=="discordant"?radius(o.q,o.h,o.b,o.lo,o.hi):null;
  const drawdown=window.PumpingScreen.scenario(o,{point:f.point,origin:f.origin,target,material:targetMaterial});
  const pumpText="Bemalingsscenario niet berekend: bevestig werkelijk onttrekkingsdebiet / duur, effectieve pakketdikte en eenduidige onttrekkingsdiepte.";
+ return {p,models,target,scenarios,targetMaterial,targetText,drawdown,pump,pumpText,targetIsWork,porosity};
+}
+async function bufferContext(o){
+ const f=opts?.flow();if(!o||!f?.point||f.busy||/lozingspunt/i.test(f.origin||""))return {naturalReason:"geen bruikbare werkgebiedanalyse"};
+ const r=await referenceScenario(f,o),matched=r.target&&r.targetMaterial!=="discordant"?r.scenarios.filter(s=>s.unit===r.target.u.name&&s.layer===r.target.m.layer&&s.v):[];
+ const v=matched.length===1&&Number.isFinite(o.h)&&o.h>=0?matched[0].v:null,dd=r.drawdown?.result;
+ return {naturalUpper:v?v.high*o.h/24:null,naturalCentral:v?v.mid*o.h/24:null,naturalReason:v?null:!Number.isFinite(o.h)?"lozingsduur onbekend":"onttrekkingspakket, lokale lithologie of verhang niet eenduidig",contourRadius:dd?.radius??null,point:dd?.point||null};
+}
+async function calculate(x,id){const {f,a,o,rows}=x;if(!f?.point||f.busy){state=null;status(f?.busy?"Wachten op stromingsanalyse…":"Voer de lozingscheck uit.");return;}const targetIsWork=!/lozingspunt/i.test(f.origin||""),porosity=o.lo>0&&o.hi>=o.lo&&o.hi<1;state={pending:true,status:"REGIS II en GeoTOP worden opgevraagd…"};render();
+ const {p,models,target,scenarios,targetMaterial,targetText,drawdown,pump,pumpText}=await referenceScenario(f,o);if(id!==seq)return;
  let grids=await Promise.all([1,2,3].map(k=>F().load(k).catch(()=>null)));grids=grids.filter(Boolean);if(id!==seq)return;
  const out=[];let queried=0;const max=60;
  // Six concurrent location requests; limit expensive source calls explicitly, never omit rows.
@@ -66,5 +77,5 @@ function refresh(force=false){if(!opts)return;clearTimeout(timer);timer=setTimeo
 function reset(){clearTimeout(timer);seq++;current=null;state=null;$("transportTop").value=$("transportBottom").value=$("transportThickness").value="";$("transportPorosityLow").value="20";$("transportPorosityHigh").value="35";$("transportPump").checked=$("transportModelConfirmed").checked=false;$("transportMode").value="";$("transportLowering").value=$("transportStorage").value=$("transportLocalK").value="";$("transportThreshold").value="0.05";$("transportShowMap").checked=true;render();status("Voer de lozingscheck uit.");}
 function init(m,o){map=m;opts=o;layer=L.layerGroup().addTo(map);["transportTop","transportBottom","transportPorosityLow","transportPorosityHigh","transportThickness","transportPump","transportMode","transportLowering","transportThreshold","transportStorage","transportLocalK","transportModelConfirmed"].forEach(id=>$(id).addEventListener("input",()=>refresh()));$("transportShowMap").onchange=render;$("transportRetry").onclick=()=>{S().clear();refresh(true);};}
 function report(){if(!opts)return null;try{if(inputs().key!==current)return {pending:true,status:"Screening nog niet actueel; wacht op afronding."};}catch(e){return null;}return state;}
-window.TransportCheck={init,refresh,reset,report,speed,match,filterDepth,rayHit,direction,radius,vel,times,materialFlag};
+window.TransportCheck={init,refresh,reset,report,speed,match,filterDepth,rayHit,direction,radius,vel,times,materialFlag,bufferInputs:()=>opts?options():null,bufferContext};
 })();

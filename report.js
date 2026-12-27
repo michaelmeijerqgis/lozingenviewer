@@ -111,6 +111,7 @@ function createPdf(data,blocks=null){
  for(const a of summary.actions)para("• "+a,{size:9,leading:12,after:3});
  table(["Grondwaterkwaliteit","Resultaat"],[180,329.28],[
   ["Historische meetwaarden / peilbuizen",rows.length+" / "+wells.filter(w=>w.count>0).length],
+  ...(area.bufferInfo&&window.SearchBuffer?[["Zoekbuffer",window.SearchBuffer.text(area.bufferInfo)]]:[]),
   ["Unieke stoffen hoger dan referentie",summary.uniqueSubstances.length+" stof(fen) · "+summary.higherWells+" peilbuis/peilbuizen"],
   ...summary.groups.map(g=>[g.label,groupText(g)]),
   ["Bronraadpleging SAD",summary.coverage],
@@ -172,6 +173,14 @@ function createPdf(data,blocks=null){
  need(265);heading("Grondwaterstroming en mogelijke invloed van verontreinigingen");
  const overview=I.flowOverview(t,h);
  table(["Onderdeel","Resultaat"],[180,329.28],overview.rows,{size:9});
+ if(area.bufferInfo&&window.SearchBuffer){
+  const b=area.bufferInfo,B=window.SearchBuffer;need(95);subheading("Gehanteerde zoekbuffer voor bodemonderzoeken");
+  table(["Onderdeel","Resultaat"],[180,329.28],[
+   ["Zoekafstand",B.text(b)],["Onderbouwing en uitbreiding",B.reasons(b)],
+   ["Bronverkenning",b.stages?.length?b.stages.map(x=>x.buffer+" m: "+x.qualifying+" relevante onderzoeken met laboratoriumgegevens"+(x.complete?"":" (bron beperkt)")).join(" | "):"Nog niet afgerond"]
+  ],{size:9});
+  para("De zoekbuffer is een praktische signaleringsafstand rond het plangebied, geen afbakening van een verontreiniging of invanggebied. Ook buiten de buffer kunnen relevante bronnen liggen.",{size:9,color:C.muted});
+ }
  para("De natuurlijke afstand is de verplaatsing van water zonder nieuwe onttrekking, niet de afstand waarover een verontreiniging of bemaling invloed heeft.",{size:9,bold:true});
  if(s?.model?.some(m=>Number.isFinite(m.angle)))para("Regionale LHM-richting: "+s.model.filter(m=>Number.isFinite(m.angle)).map(m=>"WVP"+m.layer+" "+(m.compass||"")+" ("+Math.round(m.angle)+"°)").join(" · ")+". De richting in ondiep grondwater kan afwijken.",{size:9});
  else para("Regionale stromingsrichting niet beschikbaar.",{size:9});
@@ -289,7 +298,7 @@ function createPdf(data,blocks=null){
   }else para(t?.status||"Stromingsscreening niet beschikbaar.",{size:9});
  }
  subheading("Bronnen en verantwoording");
- para("Lozingenviewer OD NHN · versie "+(data.plus?.version||"1.8.9")+" · "+(data.date||"")+" | BRO SAD, PDOK / Kadaster, HHNK GIO; grondwater: TNO-GDN (REGIS II, GeoTOP, NHI-LHM), BRO WDM/GLD, Klimaateffectatlas. Provinciale signalen: grondwaterbeschermingskaart en bodemvisie.",{size:8.5,leading:11});
+ para("Lozingenviewer OD NHN · versie "+(data.plus?.version||"1.9.0")+" · "+(data.date||"")+" | BRO SAD, PDOK / Kadaster, HHNK GIO; grondwater: TNO-GDN (REGIS II, GeoTOP, NHI-LHM), BRO WDM/GLD, Klimaateffectatlas. Provinciale signalen: grondwaterbeschermingskaart en bodemvisie.",{size:8.5,leading:11});
  para("Toetswaarden: aangeleverde toetswaardetabel, alleen eenduidig gekoppelde parameters, passende eenheden en hoedanigheden. Controleer geldende regels en toepasselijkheid: "+(data.law||"https://lokaleregelgeving.overheid.nl/CVDR702775")+".",{size:8.5,leading:11});
  para("Ondersteunende beoordeling, geen besluit, vergunning of waterkwaliteitsverklaring. Controleer representativiteit, actuele kwaliteit en de feitelijke lozingsroute.",{size:9,bold:true,color:C.teal});
  if(p.length)pages.push(p);

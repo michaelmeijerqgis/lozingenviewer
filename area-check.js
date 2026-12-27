@@ -6,7 +6,7 @@ const PARCEL="https://api.pdok.nl/kadaster/brk-kadastrale-kaart/ogc/v1/collectio
 const PARCEL_WMS="https://service.pdok.nl/kadaster/brk-kadastrale-kaart/wms/v5_0";
 const LOAD_CONCURRENCY=3, MAX_BYTES=15*1024*1024, MAX_SPAN_KM=2, PAGE=25;
 let map,callbacks,area=null,areaLayer,preview,measureLayer,parcelLayer,mode=null,vertices=[],scopeVersion=0,modeVersion=0,work=null;
-let searchBuffer=0, pendingExclusions=[], planned=new Set(),periodStart="",fallbackEnabled=true,defaultCutoff="",candidates=[],records=[],done=new Map(),failures=new Map(),searchState="not-started",searchLimit=false,excludedStudies=new Set(),busy=false,lookup=null,page=0,filterText="",missingCoordinates=0,unknownLocationStudies=0,outsidePoints=0,insidePoints=0,missingAnalyses=0;
+let searchBuffer=100, bufferMode="auto", manualDistance=100, bufferInfo=null, fullStudies=new Map(), pendingExclusions=[], planned=new Set(),periodStart="",fallbackEnabled=true,defaultCutoff="",candidates=[],records=[],done=new Map(),failures=new Map(),searchState="not-started",searchLimit=false,excludedStudies=new Set(),busy=false,lookup=null,page=0,filterText="",missingCoordinates=0,unknownLocationStudies=0,outsidePoints=0,insidePoints=0,missingAnalyses=0;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[x]));
 const el=(tag,cls="",text="")=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n;};
@@ -80,7 +80,7 @@ function parseStudy(s,study,geometry,codes,buffer=0){
   const xy=pointFromXML(mp);if(!xy){result.missing++;continue;}
   const distanceM=distanceToArea(geometry,xy);if(distanceM>buffer){result.outside++;continue;}
   const insideArea=distanceM===0;if(insideArea)result.inside++;else result.nearby++;
-  const point={broId:study.id,report:study.report||text(obj,"reportNumber"),research:study.name||text(obj,"name"),well:text(mp,"name"),wellId:text(mp,"identification"),xy,insideArea,distanceM:Math.round(distanceM),quality:study.quality||text(obj,"qualityRegime"),review:study.review};
+  const point={broId:study.id,report:study.report||text(obj,"reportNumber"),research:study.name||text(obj,"name"),well:text(mp,"name"),wellId:text(mp,"identification"),xy,insideArea,distanceM:Math.round(distanceM),distanceExact:distanceM,quality:study.quality||text(obj,"qualityRegime"),review:study.review};
   let count=0;
   for(const f of all(mp,"Filter")){
    const vr=one(f,"deliveredVerticalPosition")||one(mp,"deliveredVerticalPosition");
@@ -117,18 +117,35 @@ function comparison(row,context){
 }
 function rowValue(row){return (row.limit==="LT"?"< ":row.limit==="GT"?"> ":row.limit?row.limit+" ":"")+(row.value||"Geen waarde")+(row.unit?" "+row.unit:"");}
 function filterDepth(r){return (r.upper||r.lower)?(r.upper||"?")+" – "+(r.lower||"?")+" "+(r.filterUnit||"m")+" · "+(r.reference||"referentie onbekend"):"Onbekend";}
+const B=()=>window.SearchBuffer;
+function currentBufferInputs(){return window.TransportCheck?.bufferInputs?.()||null;}
+function bufferInputKey(){return JSON.stringify(currentBufferInputs());}
+function updateBufferUI(){
+ const note=$("studyBufferNote"),manual=$("studyBufferManual");if(manual)manual.hidden=bufferMode!=="manual";
+ if(!note)return;
+ const b=bufferReport();
+ const message=b?B().text(b)+". "+B().reasons(b):bufferMode==="auto"?"Automatisch: minimaal 100 m; grotere afstand bij passende modelgegevens of weinig onderzoek. Geen veiligheidsgrens.":bufferMode==="manual"?"Handmatige zoekbuffer, geen automatische uitbreiding.":"Alleen peilbuizen binnen het plangebied.";
+ if(note.textContent!==message)note.textContent=message;
+}
+function bufferReport(){
+ if(!bufferInfo)return null;
+ return {...bufferInfo,stale:bufferInfo.mode==="auto"&&bufferInfo.inputKey!==bufferInputKey()};
+}
+function preserveExclusions(){pendingExclusions=[...new Set([...pendingExclusions,...excludedStudies])];}
+function initialBuffer(){return bufferMode==="none"?0:bufferMode==="manual"?manualDistance:B().MIN;}
+function resetBufferData(){bufferInfo=null;searchBuffer=initialBuffer();updateBufferUI();}
 function resetData(){
- focusedWell=null;scopeVersion++;planned.clear();work?.abort();work=null;busy=false;searchState="not-started";searchLimit=false;candidates=[];records=[];done.clear();failures.clear();excludedStudies.clear();page=0;filterText="";missingCoordinates=outsidePoints=insidePoints=missingAnalyses=unknownLocationStudies=0;
+ resetBufferData();focusedWell=null;scopeVersion++;planned.clear();work?.abort();work=null;busy=false;searchState="not-started";searchLimit=false;candidates=[];records=[];done.clear();failures.clear();excludedStudies.clear();page=0;filterText="";missingCoordinates=outsidePoints=insidePoints=missingAnalyses=unknownLocationStudies=0;
  measureLayer?.clearLayers();$("analysisFilter").value="";renderStudies();renderResults();callbacks.changed();
 }
 function setArea(g,label){
  const error=validScope(g);if(error){$("areaStatus").textContent=error;return false;}
- pendingExclusions=[];window.FlowCheck?.clear();window.SewerNearby?.clear();window.clearSewerTrace?.();area={geometry:g,label};areaLayer.clearLayers();L.geoJSON(g,{pane:"researchArea",interactive:false,style:{color:"#087c85",weight:3,fillColor:"#4fb8ba",fillOpacity:.13,dashArray:"6 4"}}).addTo(areaLayer);
+ pendingExclusions=[];fullStudies.clear();window.FlowCheck?.clear();window.SewerNearby?.clear();window.clearSewerTrace?.();area={geometry:g,label};areaLayer.clearLayers();L.geoJSON(g,{pane:"researchArea",interactive:false,style:{color:"#087c85",weight:3,fillColor:"#4fb8ba",fillOpacity:.13,dashArray:"6 4"}}).addTo(areaLayer);
  resetData();$("areaInfo").textContent=label+" · ca. "+nat(Math.round(areaM2(g)))+" m²";$("areaInfo").className="area-selected";$("areaClear").disabled=false;$("analysisSearch").disabled=false;
  const b=bounds(g);map.fitBounds?.([[b[1],b[0]],[b[3],b[2]]],{padding:[35,35],maxZoom:19});
  return true;
 }
-function clearArea(){pendingExclusions=[];endMode();window.FlowCheck?.clear();window.SewerNearby?.clear();window.clearSewerTrace?.();area=null;areaLayer.clearLayers();resetData();$("areaInfo").className="empty";$("areaInfo").textContent="Nog geen onderzoeksgebied geselecteerd.";$("areaClear").disabled=true;$("analysisSearch").disabled=false;$("areaStatus").textContent="";}
+function clearArea(){pendingExclusions=[];fullStudies.clear();endMode();window.FlowCheck?.clear();window.SewerNearby?.clear();window.clearSewerTrace?.();area=null;areaLayer.clearLayers();resetData();$("areaInfo").className="empty";$("areaInfo").textContent="Nog geen onderzoeksgebied geselecteerd.";$("areaClear").disabled=true;$("analysisSearch").disabled=false;$("areaStatus").textContent="";}
 function setHint(t){$("mapHint").textContent=t;}
 function endMode(){modeVersion++;mode=null;vertices=[];preview.clearLayers();if(map.hasLayer(parcelLayer))map.removeLayer(parcelLayer);map.doubleClickZoom.enable();
  $("areaFinish").hidden=true;$("areaUndo").hidden=true;$("areaCancel").hidden=true;$("areaDraw").classList.remove("active");$("areaParcel").classList.remove("active");$("outletMode").classList.remove("active");$("analysisSearch").disabled=busy;setHint("Kies een selectieknop of verken de kaart.");}
@@ -192,38 +209,53 @@ function renderStudies(){
  }
  if(other.length){const detail=el("details","study-other"),summary=el("summary","",other.length+" overige kandidaatonderzoeken (geen bevestigde peilbuis binnen gebied / nog in verwerking)");detail.append(summary);const list=el("div","study-list other-study-list");for(const st of other){const row=el("div","study-row"),t=el("span","",st.name||st.id);t.append(el("small","",st.id+" · "+str(st.date)+" · "+statusLabel(st)));row.append(t);list.append(row);}detail.append(list);detail.open=wasOpen;box.append(detail);}
 }
-function statusText(){if(searchState==="not-started")return "Nog geen SAD-onderzoek uitgevoerd.";if(searchState==="searching")return "Beschikbare SAD-onderzoeken zoeken…";if(searchState==="error")return "SAD-onderzoeken konden niet worden opgehaald.";if(!candidates.length)return "Geen SAD-onderzoeken gevonden in de zoekrechthoek. Dit bewijst niet dat grondwater schoon is.";
- const st=studyStats();return (busy?"Automatisch laden: ":"")+st.loaded+" van "+st.found+" geselecteerde kandidaatonderzoeken geladen · "+st.included+" relevante onderzoeken meegenomen · "+records.length+" meetwaarden"+(st.excluded?" · "+st.excluded+" uitgesloten":"")+(st.failed?" · "+st.failed+" niet opgehaald":"")+(st.pending?" · "+st.pending+" nog te laden":"")+(st.unknown?" · "+st.unknown+" locatie onbekend":"")+(searchLimit?" · bronlimiet bereikt":"")+".";
+function statusText(){if(searchState==="not-started")return "Nog geen SAD-onderzoek uitgevoerd.";if(searchState==="planning")return "Automatische zoekbuffer bepalen (grondwaterstroming, bemaling en locatiesignalering)…";if(searchState==="searching")return "Beschikbare SAD-onderzoeken zoeken (zoekbuffer "+searchBuffer+" m)…";if(searchState==="error")return "SAD-onderzoeken konden niet worden opgehaald.";if(!candidates.length)return "Geen SAD-onderzoeken gevonden in de zoekrechthoek. Dit bewijst niet dat grondwater schoon is.";
+ const st=studyStats();return (busy?"Automatisch laden: ":"")+"Zoekbuffer "+searchBuffer+" m · "+st.loaded+" van "+st.found+" geselecteerde kandidaatonderzoeken geladen · "+st.included+" relevante onderzoeken meegenomen · "+records.length+" meetwaarden"+(st.excluded?" · "+st.excluded+" uitgesloten":"")+(st.failed?" · "+st.failed+" niet opgehaald":"")+(st.pending?" · "+st.pending+" nog te laden":"")+(st.unknown?" · "+st.unknown+" locatie onbekend":"")+(searchLimit?" · bronlimiet bereikt":"")+".";
 }
-async function searchStudies(){
- if(mode||busy)return;
- callbacks.checkFlow?.();callbacks.checkSewer?.();callbacks.checkSignals?.();
- if(!area){$("analysisStatus").textContent="Locatie en lozingsregels beoordeeld. Kies een onderzoeksgebied voor historische SAD-meetwaarden.";callbacks.changed();return;}
- // Behoud bewuste uitsluitingen en opgehaalde onderzoeken bij herhaalde toetsing.
- if(searchState==="ready"){if(needsLoad())await loadStudies();else{rebuildIncluded();$("analysisStatus").textContent=statusText();callbacks.changed();}return;}
- const restoreExcluded=pendingExclusions.slice();pendingExclusions=[];resetData();for(const id of restoreExcluded)excludedStudies.add(id);const version=scopeVersion,controller=work=new AbortController();busy=true;searchState="searching";$("analysisSearch").disabled=true;$("analysisStatus").textContent=statusText();renderStudies();callbacks.changed();
- try{
-  const b=bounds(area.geometry),dy=.000015+searchBuffer/111132,dx=.000015+searchBuffer/(111320*Math.cos(Math.max(Math.abs(b[1]),Math.abs(b[3]))*Math.PI/180));
-  const body={area:{boundingBox:{lowerCorner:{lat:b[1]-dy,lon:b[0]-dx},upperCorner:{lat:b[3]+dy,lon:b[2]+dx}}}};
-  const response=await request(SAD+"characteristics/searches",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:controller.signal});
-  if(version!==scopeVersion)return;if(controller.signal.aborted){searchState="not-started";return;}
-  const result=parseCharacteristics(response);candidates=result.items;planned=new Set(candidates.filter(recent).map(st=>st.id));searchLimit=result.limited;searchState="ready";
- }catch(err){if(version===scopeVersion){searchState=controller.signal.aborted?"not-started":"error";console.warn(err);}}
- finally{if(version===scopeVersion){busy=false;work=null;$("analysisSearch").disabled=!!mode;$("analysisStatus").textContent=statusText();renderStudies();callbacks.changed();}}
- if(version===scopeVersion&&searchState==="ready"&&candidates.length&&!controller.signal.aborted)await loadStudies();
+// Keep one abortable operation active across hydraulic preflight, SAD query and expansions.
+function abortable(p,signal){
+ return new Promise((resolve,reject)=>{
+  const abort=()=>reject(new DOMException("Afgebroken","AbortError"));
+  if(signal.aborted){abort();return;}signal.addEventListener("abort",abort,{once:true});
+  Promise.resolve(p).then(resolve,reject).finally(()=>signal.removeEventListener("abort",abort));
+ });
 }
-async function loadStudies(){
- if(!area||busy||searchState!=="ready")return;
+function applyCached(){
+ for(const st of candidates){if(!planned.has(st.id))continue;const cached=fullStudies.get(st.id);if(cached&&cached.limit>=searchBuffer){done.set(st.id,B().restrict(cached.result,searchBuffer));failures.delete(st.id);}}
+ rebuildIncluded();
+}
+async function waitPlanning(p,signal){
+ let timer;
+ try{return await abortable(Promise.race([Promise.resolve(p).then(()=>true),new Promise(resolve=>{timer=setTimeout(()=>resolve(false),55000);})]),signal);}
+ finally{clearTimeout(timer);}
+}
+async function searchStage(geometry,controller,version){
+ searchState="searching";$("analysisStatus").textContent=statusText();renderStudies();callbacks.changed();
+ const b=bounds(geometry),dy=.000015+searchBuffer/111132,dx=.000015+searchBuffer/(111320*Math.cos(Math.max(Math.abs(b[1]),Math.abs(b[3]))*Math.PI/180));
+ const body={area:{boundingBox:{lowerCorner:{lat:b[1]-dy,lon:b[0]-dx},upperCorner:{lat:b[3]+dy,lon:b[2]+dx}}}};
+ const response=await request(SAD+"characteristics/searches",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:controller.signal});
+ if(version!==scopeVersion||controller.signal.aborted)return false;
+ const result=parseCharacteristics(response);
+ candidates=[...new Map([...candidates,...result.items].map(st=>[st.id,st])).values()].sort((a,b)=>b.date.localeCompare(a.date)||a.id.localeCompare(b.id));
+ for(const st of candidates)if(recent(st))planned.add(st.id);
+ searchLimit=searchLimit||result.limited;searchState="ready";applyCached();return true;
+}
+async function loadStage(geometry,controller,version){
  let queue=candidates.filter(st=>planned.has(st.id)&&!done.has(st.id));if(!queue.length&&!needsOlder())return;
- const version=scopeVersion,geometry=area.geometry,controller=work=new AbortController();busy=true;$("analysisSearch").disabled=true;$("analysisStatus").textContent=statusText();renderStudies();callbacks.changed();
  let cursor=0,lastPaint=0;
- function progress(force=false){if(version!==scopeVersion)return;$("analysisStatus").textContent=statusText();if(force||Date.now()-lastPaint>300){lastPaint=Date.now();rebuildIncluded();$("analysisStatus").textContent=statusText();renderStudies();callbacks.changed();}}
+ function progress(force=false){if(version!==scopeVersion||controller.signal.aborted)return;$("analysisStatus").textContent=statusText();if(force||Date.now()-lastPaint>300){lastPaint=Date.now();rebuildIncluded();$("analysisStatus").textContent=statusText();renderStudies();callbacks.changed();}}
  try{
-  const codes=await (lookup||(lookup=fetch("data/sad-codes.json").then(r=>{if(!r.ok)throw Error("Stoffenlijst niet geladen");return r.json();}).catch(e=>{lookup=null;throw e;})));
+  const codes=await abortable(lookup||(lookup=fetch("data/sad-codes.json").then(r=>{if(!r.ok)throw Error("Stoffenlijst niet geladen");return r.json();}).catch(e=>{lookup=null;throw e;})),controller.signal);
   async function worker(){
    while(version===scopeVersion&&!controller.signal.aborted&&cursor<queue.length){const st=queue[cursor++];try{
-     const response=await request(SAD+"objects/"+st.id,{signal:controller.signal},45000);if(version!==scopeVersion||controller.signal.aborted)return;
-     const result=parseStudy(response,st,geometry,codes,searchBuffer);done.set(st.id,result);failures.delete(st.id);
+     let cached=fullStudies.get(st.id);
+     if(!cached||cached.limit<searchBuffer){
+      const response=await request(SAD+"objects/"+st.id,{signal:controller.signal},45000);if(version!==scopeVersion||controller.signal.aborted)return;
+      // Parse once up to the largest scarcity-extension distance to avoid repeat downloads.
+      const limit=bufferMode==="auto"?Math.max(searchBuffer,500):searchBuffer;
+      cached={limit,result:parseStudy(response,st,geometry,codes,limit)};fullStudies.set(st.id,cached);
+     }
+     done.set(st.id,B().restrict(cached.result,searchBuffer));failures.delete(st.id);
     }catch(err){if(version!==scopeVersion||controller.signal.aborted)return;failures.set(st.id,String(err.message||err));console.warn(st.id,err);}
     progress();
    }
@@ -231,8 +263,49 @@ async function loadStudies(){
   await Promise.all(Array.from({length:Math.min(LOAD_CONCURRENCY,queue.length)},worker));
   while(version===scopeVersion&&!controller.signal.aborted&&needsOlder()){const next=olderCandidates().slice(0,Math.min(LOAD_CONCURRENCY,3-qualifying()));for(const st of next)planned.add(st.id);queue=next;cursor=0;progress(true);await Promise.all(Array.from({length:queue.length},worker));}
  }catch(err){if(version===scopeVersion&&!controller.signal.aborted){for(const st of queue)if(!done.has(st.id))failures.set(st.id,"SAD-stoffenlijst niet beschikbaar");console.warn(err);}}
- finally{if(version===scopeVersion){busy=false;work=null;$("analysisSearch").disabled=!!mode;progress(true);}}
+ finally{progress(true);}
 }
+async function searchStudies(){
+ if(mode||busy)return;
+ const chosen=bufferMode,manual=Number($("studyBufferDistance").value),options=currentBufferInputs(),key=JSON.stringify(options);
+ let initial;
+ try{initial=B().plan({mode:chosen,manual,inputKey:key});}catch(err){$("analysisStatus").textContent=err.message;return;}
+ const startTask=fn=>Promise.resolve().then(()=>fn?.()).catch(e=>{console.warn(e);return null;});
+ const flowTask=startTask(callbacks.checkFlow),signalsTask=startTask(callbacks.checkSignals);startTask(callbacks.checkSewer);
+ if(!area){$("analysisStatus").textContent="Locatie en lozingsregels beoordeeld. Kies een onderzoeksgebied voor historische SAD-meetwaarden.";callbacks.changed();return;}
+ // Preserve explicit exclusions, including those from saved inspections, in every expansion.
+ preserveExclusions();const restoreExcluded=pendingExclusions.slice();pendingExclusions=[];resetData();for(const id of restoreExcluded)excludedStudies.add(id);
+ const version=scopeVersion,geometry=area.geometry,controller=work=new AbortController();busy=true;bufferInfo=initial;searchBuffer=initial.applied;searchState=chosen==="auto"?"planning":"searching";$("analysisSearch").disabled=true;$("analysisStatus").textContent=statusText();renderStudies();updateBufferUI();callbacks.changed();
+ try{
+  if(chosen==="auto"){
+   const preflightReady=await waitPlanning(Promise.all([flowTask,signalsTask]),controller.signal);if(version!==scopeVersion||controller.signal.aborted)return;
+   let hydraulics={};try{hydraulics=await abortable(window.TransportCheck?.bufferContext?.(options),controller.signal)||{};}catch(err){if(controller.signal.aborted)throw err;hydraulics={naturalReason:"modelbron niet beschikbaar"};}
+   if(version!==scopeVersion||controller.signal.aborted)return;
+   if(Number.isFinite(hydraulics.contourRadius)&&Array.isArray(hydraulics.point)){
+    // If the reference is outside a concave or multipart polygon, conservatively add its distance.
+    hydraulics.centerOffset=distanceToArea(geometry,hydraulics.point);
+    hydraulics.contourDistance=hydraulics.contourRadius+hydraulics.centerOffset;
+   }
+   bufferInfo=B().plan({mode:chosen,manual,hydraulics,risks:window.AssistPlus?.riskLocations?.()||[],inputKey:key});if(!preflightReady)bufferInfo.reasons.push("Model-/locatiebron niet tijdig gereed; voorlopige zoekafstand. Toets opnieuw zodra de bron beschikbaar is.");searchBuffer=bufferInfo.applied;
+  }
+  for(;;){
+   if(version!==scopeVersion||controller.signal.aborted)return;
+   updateBufferUI();if(!await searchStage(geometry,controller,version))return;
+   await loadStage(geometry,controller,version);if(version!==scopeVersion||controller.signal.aborted)return;
+   rebuildIncluded();
+   const completeStage=!searchLimit&&!failures.size&&done.size===planned.size&&!needsOlder()&&!missingCoordinates;
+   bufferInfo.stages.push({buffer:searchBuffer,qualifying:qualifying(),complete:completeStage});
+   if(!completeStage)bufferInfo.coverageNote=chosen==="auto"?"Bronraadpleging beperkt; automatische uitbreiding bij weinig onderzoeken niet als volledig beoordeeld.":"Bronraadpleging beperkt; zoekresultaten kunnen onvolledig zijn.";
+   if(!B().extend(bufferInfo,qualifying(),completeStage))break;
+   searchBuffer=bufferInfo.applied;
+  }
+ }catch(err){if(version===scopeVersion&&!controller.signal.aborted){searchState="error";bufferInfo.interrupted=true;bufferInfo.coverageNote="Zoekopvraging mislukt; bestaande resultaten kunnen onvolledig zijn.";console.warn(err);}}
+ finally{if(version===scopeVersion){
+   if(controller.signal.aborted){if(searchState==="planning"||searchState==="searching")searchState="not-started";bufferInfo.interrupted=true;bufferInfo.coverageNote="Zoekopvraging gestopt; resultaten kunnen onvolledig zijn.";}
+   busy=false;work=null;rebuildIncluded();$("analysisSearch").disabled=!!mode;$("analysisStatus").textContent=statusText();updateBufferUI();renderStudies();callbacks.changed();
+ }}
+}
+async function loadStudies(){return searchStudies();}
 function stopStudies(){if(!busy)return;work?.abort();$("analysisStatus").textContent="Opvraging wordt gestopt; reeds geladen onderzoeken blijven beschikbaar…";$("analysisStop").disabled=true;}
 function renderResults(){
  if(callbacks&&window.WellReport)renderWellMarkers();
@@ -309,8 +382,13 @@ function init(m,opts){
  $("areaDraw").onclick=()=>startMode("draw");$("areaParcel").onclick=()=>startMode("parcel");$("areaFinish").onclick=finishDraw;$("areaUndo").onclick=()=>{vertices.pop();paintPreview();};$("areaCancel").onclick=()=>{endMode();$("areaStatus").textContent="Selectie geannuleerd.";};$("areaClear").onclick=clearArea;$("outletMode").onclick=()=>startMode("outlet");
  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Amsterdam",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()),datePart=t=>parts.find(p=>p.type===t)?.value;
  defaultCutoff=String(Number(datePart("year"))-10)+"-"+datePart("month")+"-"+datePart("day");if(defaultCutoff.endsWith("-02-29"))defaultCutoff=defaultCutoff.slice(0,-2)+"28";
- periodStart=defaultCutoff;const from=$("studyFrom"),fallback=$("studyFallback");if(from){from.value=periodStart;from.onchange=()=>{periodStart=from.value;resetData();$("analysisSearch").disabled=!!mode;$("analysisStatus").textContent="Periode gewijzigd. Voer de lozingscheck opnieuw uit.";};}if(fallback){fallback.checked=true;fallback.onchange=()=>{fallbackEnabled=fallback.checked;resetData();$("analysisSearch").disabled=!!mode;$("analysisStatus").textContent="Onderzoeksselectie gewijzigd. Voer de lozingscheck opnieuw uit.";};}
- const buffer=$("studyBuffer");if(buffer){buffer.value="0";buffer.onchange=()=>{searchBuffer=Number(buffer.value)||0;resetData();$("analysisStatus").textContent="Zoekbuffer gewijzigd. Voer de lozingscheck opnieuw uit.";};}
+ periodStart=defaultCutoff;const from=$("studyFrom"),fallback=$("studyFallback");if(from){from.value=periodStart;from.onchange=()=>{periodStart=from.value;preserveExclusions();resetData();$("analysisSearch").disabled=!!mode;$("analysisStatus").textContent="Periode gewijzigd. Voer de lozingscheck opnieuw uit.";};}if(fallback){fallback.checked=true;fallback.onchange=()=>{fallbackEnabled=fallback.checked;preserveExclusions();resetData();$("analysisSearch").disabled=!!mode;$("analysisStatus").textContent="Onderzoeksselectie gewijzigd. Voer de lozingscheck opnieuw uit.";};}
+ const buffer=$("studyBuffer"),distance=$("studyBufferDistance");
+ if(buffer&&distance){buffer.value="auto";distance.value="100";
+  const changed=()=>{bufferMode=buffer.value;const d=Number(distance.value);manualDistance=Number.isInteger(d)&&d>=1&&d<=B().MAX?d:100;preserveExclusions();resetData();$("analysisStatus").textContent="Zoekbuffer gewijzigd. Voer de lozingscheck opnieuw uit.";updateBufferUI();};
+  buffer.onchange=changed;distance.onchange=changed;updateBufferUI();
+ }
+
  $("analysisSearch").onclick=searchStudies;$("analysisLoad").onclick=loadStudies;$("analysisStop").onclick=stopStudies;$("analysisFilter").oninput=()=>{filterText=$("analysisFilter").value;page=0;renderResults();};$("analysisDownload").onclick=download;
  document.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&mode){endMode();$("areaStatus").textContent="Selectie geannuleerd.";}});
  endMode();$("areaClear").disabled=true;$("analysisStatus").textContent=statusText();
@@ -327,13 +405,20 @@ function renderWellMarkers(){
   marker.bindPopup("<strong>"+esc(w.code+" · "+(w.well||"SAD-peilbuis"))+"</strong><br>"+esc(w.broId||"")+(w.insideArea===false?"<br>Buiten werkgebied: "+w.distanceM+" m":"")+"<br>"+esc(window.WellReport.LABELS[w.state])+"<br>"+w.count+" meetwaarden"+(w.substances.length?"<br><strong>Hoger:</strong> "+esc(w.substances.join(", ")):"")+(w.uncertainSubstances.length?"<br><strong>Onzeker:</strong> "+esc(w.uncertainSubstances.join(", ")):"")+(w.limitHighSubstances.length?"<br><strong>Niet aangetoond; rapportagegrens boven toetswaarde:</strong> "+esc(w.limitHighSubstances.join(", ")):"")+"<br><small>Historische grondwateranalyses, geen lozingsmonster.</small>");marker.addTo(measureLayer);wellMarkers.set(w.key,marker);
  }
 }
-window.getAreaReport=()=>{rebuildIncluded();const ctx=callbacks?.context(),stats=studyStats();return {points:activeResults().flatMap(x=>x.locations||[]),label:area?.label||"Geen gebied geselecteerd",size:area?areaM2(area.geometry):null,geometry:area?.geometry||null,rows:records.map(r=>({...r,officialComparison:ctx?comparison(r,ctx):null})),status:statusText(),busy,searchState,complete:searchState==="ready"&&!busy&&done.size===planned.size&&!needsOlder()&&!searchLimit&&!failures.size&&!missingCoordinates,periodStart,searchBuffer,studyStats:stats,studies:candidates.filter(c=>planned.has(c.id)).map(c=>({id:c.id,name:c.name,date:c.date,state:statusLabel(c),relevant:isRelevant(done.get(c.id)),excluded:excludedStudies.has(c.id),unresolved:!done.has(c.id)||!!done.get(c.id)?.missing})),missingCoordinates,insidePoints,searchLimit};};
+window.getAreaReport=()=>{rebuildIncluded();const ctx=callbacks?.context(),stats=studyStats(),b=area?bufferReport():null;return {points:activeResults().flatMap(x=>x.locations||[]),label:area?.label||"Geen gebied geselecteerd",size:area?areaM2(area.geometry):null,geometry:area?.geometry||null,rows:records.map(r=>({...r,officialComparison:ctx?comparison(r,ctx):null})),status:statusText(),busy,searchState,complete:searchState==="ready"&&!busy&&done.size===planned.size&&!needsOlder()&&!searchLimit&&!failures.size&&!missingCoordinates&&!b?.limited&&!b?.interrupted&&!b?.stale,periodStart,searchBuffer:area?searchBuffer:0,bufferInfo:b,studyStats:stats,studies:candidates.filter(c=>planned.has(c.id)).map(c=>({id:c.id,name:c.name,date:c.date,state:statusLabel(c),relevant:isRelevant(done.get(c.id)),excluded:excludedStudies.has(c.id),unresolved:!done.has(c.id)||!!done.get(c.id)?.missing})),missingCoordinates,insidePoints,searchLimit};};
 window.getSewerAreaReference=()=>{if(!area)return null;const b=bounds(area.geometry);return {lat:(b[1]+b[3])/2,lng:(b[0]+b[2])/2};};
 window.focusAnalysisWell=(k)=>{const marker=wellMarkers.get(k);if(!marker)return false;focusedWell=k;for(const [id,m] of wellMarkers){const on=id===k;m.setStyle({color:on?"#82368c":"#fff",weight:on?3:1.5});m.setRadius(on?10:6);}map.setView(marker.getLatLng(),Math.max(map.getZoom(),18));marker.openPopup();return true;};
 window.zoomResearchArea=()=>{if(!area)return false;const b=bounds(area.geometry);map.fitBounds([[b[1],b[0]],[b[3],b[2]]],{padding:[35,35],maxZoom:19});return true;};
-window.resetAreaCheck=()=>{focusedWell=null;searchBuffer=0;pendingExclusions=[];if($("studyBuffer"))$("studyBuffer").value="0";periodStart=defaultCutoff;fallbackEnabled=true;if($("studyFrom"))$("studyFrom").value=periodStart;if($("studyFallback"))$("studyFallback").checked=true;clearArea();$("analysisStatus").textContent=statusText();};
-window.areaState=()=>({geometry:area?.geometry||null,label:area?.label||"",periodStart,fallbackEnabled,searchBuffer,excluded:[...excludedStudies]});
-window.restoreAreaState=s=>{if(!s)return;periodStart=s.periodStart||"";fallbackEnabled=s.fallbackEnabled!==false;searchBuffer=[0,50,100,250,500,1000].includes(s.searchBuffer)?s.searchBuffer:0;$("studyFrom").value=periodStart;$("studyFallback").checked=fallbackEnabled;if($("studyBuffer"))$("studyBuffer").value=String(searchBuffer);if(s.geometry)setArea(s.geometry,String(s.label||"Opgeslagen gebied"));pendingExclusions=(s.excluded||[]).filter(id=>/^SAD\d{12}$/.test(id));};
+window.resetAreaCheck=()=>{focusedWell=null;bufferMode="auto";manualDistance=100;searchBuffer=B().MIN;bufferInfo=null;fullStudies.clear();pendingExclusions=[];if($("studyBuffer"))$("studyBuffer").value="auto";if($("studyBufferDistance"))$("studyBufferDistance").value="100";periodStart=defaultCutoff;fallbackEnabled=true;if($("studyFrom"))$("studyFrom").value=periodStart;if($("studyFallback"))$("studyFallback").checked=true;clearArea();$("analysisStatus").textContent=statusText();updateBufferUI();};
+window.areaState=()=>({geometry:area?.geometry||null,label:area?.label||"",periodStart,fallbackEnabled,searchBuffer,bufferMode,manualDistance,excluded:[...new Set([...excludedStudies,...pendingExclusions])]});
+window.restoreAreaState=s=>{
+ if(!s)return;periodStart=s.periodStart||"";fallbackEnabled=s.fallbackEnabled!==false;
+ const legacy=Number(s.searchBuffer),m=Number(s.manualDistance);
+ bufferMode=["auto","manual","none"].includes(s.bufferMode)?s.bufferMode:Number.isFinite(legacy)?legacy>0?"manual":"none":"auto";
+ manualDistance=Number.isInteger(m)&&m>=1&&m<=B().MAX?m:Number.isInteger(legacy)&&legacy>=1&&legacy<=B().MAX?legacy:100;
+ $("studyFrom").value=periodStart;$("studyFallback").checked=fallbackEnabled;$("studyBuffer").value=bufferMode;$("studyBufferDistance").value=String(manualDistance);
+ resetBufferData();if(s.geometry)setArea(s.geometry,String(s.label||"Opgeslagen gebied"));pendingExclusions=(s.excluded||[]).filter(id=>/^SAD\d{12}$/.test(id));updateBufferUI();
+};
 window.areaGeometryValid=g=>{try{return !validScope(g)&&polygons(g).every(poly=>poly.every(r=>r.every(p=>Array.isArray(p)&&p.length>=2&&p.slice(0,2).every(Number.isFinite)&&p[0]>=2&&p[0]<=9&&p[1]>=50&&p[1]<=55)));}catch{return false;}};
 window.compareWaterReference=comparison;
 window.areaSelectionActive=()=>!!mode;
@@ -341,5 +426,6 @@ window.initAreaCheck=init;
 window.cancelAreaSelection=()=>{if(mode)endMode();};
 window.handleAreaClick=handleClick;
 window.areaAnalysisAssessment=assessment;
+window.refreshBufferUI=updateBufferUI;
 window.refreshAreaResults=()=>{if(callbacks)renderResults();};
 })();

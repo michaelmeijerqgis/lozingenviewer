@@ -1,0 +1,17 @@
+const assert=require("node:assert/strict");global.window={};require("../search-buffer.js");
+const B=window.SearchBuffer;
+assert.equal(B.plan({hydraulics:{naturalUpper:5.75}}).applied,100);
+assert.equal(B.plan({hydraulics:{naturalUpper:120.1}}).applied,121);
+assert.equal(B.plan({hydraulics:{naturalUpper:20,contourRadius:180,contourDistance:180}}).applied,180);
+assert.equal(B.plan({hydraulics:{contourRadius:180,contourDistance:190.1,centerOffset:10.1}}).applied,191);
+assert.equal(B.plan({risks:[{distance:120}]}).applied,250);
+const limited=B.plan({hydraulics:{contourRadius:1800,contourDistance:1800}});assert.equal(limited.applied,1000);assert.equal(limited.recommended,1800);assert.equal(limited.limited,true);assert.match(B.text(limited),/1\.800/);
+const a=B.plan();assert.equal(B.extend(a,1,true),true);assert.equal(a.applied,250);assert.equal(B.extend(a,2,true),true);assert.equal(a.applied,500);assert.equal(B.extend(a,2,true),false);assert.equal(a.extensions.length,2);
+assert.equal(B.extend(B.plan(),1,false),false);
+assert.equal(B.extend(B.plan(),3,true),false);
+const m=B.plan({mode:"manual",manual:180,hydraulics:{contourDistance:500}});assert.equal(m.applied,180);assert.equal(B.extend(m,0,true),false);
+assert.throws(()=>B.plan({mode:"manual",manual:1001}));assert.throws(()=>B.plan({mode:"manual",manual:0}));assert.equal(B.plan({mode:"none"}).applied,0);
+const points=[{distanceExact:0,distanceM:0,insideArea:true,count:1},{distanceExact:100.4,distanceM:100,insideArea:false,count:1},{distanceExact:250,distanceM:250,insideArea:false,count:0}];
+const raw={locations:points,rows:points.slice(0,2),outside:2,inside:1,nearby:2,missing:1,noAnalyses:1};
+const p=B.restrict(raw,100);assert.equal(p.locations.length,1);assert.equal(p.rows.length,1);assert.equal(p.outside,4);assert.equal(p.noAnalyses,0);assert.equal(B.restrict(raw,250).locations.length,3);
+console.log("Search buffer selection, boundary precision, source limits, modes and expansion tests passed");
