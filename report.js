@@ -81,7 +81,7 @@ function createPdf(data,blocks=null){
   });y+=heights[i];});y+=5;
  }
  function drawLegend(){drawMapLegend(wellLegend);para("Cirkel: SAD-peilbuis | G-code / ruit: BRO GMW-monitoringput | groene lijn: onderzoeksgebied | donkere ruit: lozingspunt",{size:8.5,color:C.muted,leading:11,after:5});}
- function mapBlock(im,reserve=0){capture("image",{image:im});const h=Math.min(278,(R-M)*im.height/im.width),w=h*im.width/im.height;need(h+35+reserve);drawImage(im,M+(R-M-w)/2,y-8,w,h);y+=h+10;para(im.source||"",{size:8,leading:10,color:C.muted,after:5});}
+ function mapBlock(im,reserve=0,maxHeight=278){capture("image",{image:im});const h=Math.min(maxHeight,(R-M)*im.height/im.width),w=h*im.width/im.height;need(h+35+reserve);drawImage(im,M+(R-M-w)/2,y-8,w,h);y+=h+10;para(im.source||"",{size:8,leading:10,color:C.muted,after:5});}
  function fallbackMap(){capture("para",{text:"Kaartafbeelding niet beschikbaar; raadpleeg de viewer of de volledige Excel-export voor de coördinaten."});const polys=area.geometry?.type==="Polygon"?[area.geometry.coordinates]:area.geometry?.type==="MultiPolygon"?area.geometry.coordinates:[];const pts=[...polys.flat(2),...wells.map(w=>w.xy)].filter(q=>Array.isArray(q)&&q.length>=2&&q.slice(0,2).every(Number.isFinite));if(!pts.length&&data.coord)pts.push(data.coord);if(!pts.length)return;
   need(245);const top=y-8,ww=R-M,hh=218;rect(M,top,ww,hh,C.soft,C.line);const mean=pts.reduce((a,q)=>a+q[1],0)/pts.length,cos=Math.cos(mean*Math.PI/180),xs=pts.map(q=>q[0]*cos),ys=pts.map(q=>q[1]),minx=Math.min(...xs),maxx=Math.max(...xs),miny=Math.min(...ys),maxy=Math.max(...ys);
   const scale=Math.min((ww-65)/Math.max(maxx-minx,.00006),(hh-48)/Math.max(maxy-miny,.00006)),project=q=>[M+ww/2+(q[0]*cos-(minx+maxx)/2)*scale,top+hh/2+((miny+maxy)/2-q[1])*scale];
@@ -106,6 +106,8 @@ function createPdf(data,blocks=null){
  kv("Debiet / duur / volume",(flow?nf(data.flow)+" m³/u":"Onbekend")+" / "+duration+" / "+volume);
  kv("Lozingspunt",data.coord?data.coord[1].toFixed(6)+", "+data.coord[0].toFixed(6)+" (WGS84)":"Niet opgegeven / niet vastgesteld");
  if(area.size!=null||area.searchBuffer)kv("Gebied / zoekbuffer",(area.size!=null?nf(area.size)+" m²":"-")+" / "+(area.searchBuffer||0)+" m");
+ if(data.locationMap?.hex){mapBlock(data.locationMap,75,156);}
+ else if(area.geometry)para("Locatiekaart niet beschikbaar; raadpleeg het geselecteerde onderzoeksgebied in de viewer.",{size:8.5,color:C.muted,after:5});
  heading("Samenvatting en aandachtspunten");
  banner(summary.status+" — indicatieve beoordeling, geen besluit");
  for(const a of summary.actions)para("• "+a,{size:9,leading:12,after:3});
@@ -298,7 +300,7 @@ function createPdf(data,blocks=null){
   }else para(t?.status||"Stromingsscreening niet beschikbaar.",{size:9});
  }
  subheading("Bronnen en verantwoording");
- para("Lozingenviewer OD NHN · versie "+(data.plus?.version||"1.9.0")+" · "+(data.date||"")+" | BRO SAD, PDOK / Kadaster, HHNK GIO; grondwater: TNO-GDN (REGIS II, GeoTOP, NHI-LHM), BRO WDM/GLD, Klimaateffectatlas. Provinciale signalen: grondwaterbeschermingskaart en bodemvisie.",{size:8.5,leading:11});
+ para("Lozingenviewer OD NHN · versie "+(data.plus?.version||"1.9.1")+" · "+(data.date||"")+" | BRO SAD, PDOK / Kadaster, HHNK GIO; grondwater: TNO-GDN (REGIS II, GeoTOP, NHI-LHM), BRO WDM/GLD, Klimaateffectatlas. Provinciale signalen: grondwaterbeschermingskaart en bodemvisie.",{size:8.5,leading:11});
  para("Toetswaarden: aangeleverde toetswaardetabel, alleen eenduidig gekoppelde parameters, passende eenheden en hoedanigheden. Controleer geldende regels en toepasselijkheid: "+(data.law||"https://lokaleregelgeving.overheid.nl/CVDR702775")+".",{size:8.5,leading:11});
  para("Ondersteunende beoordeling, geen besluit, vergunning of waterkwaliteitsverklaring. Controleer representativiteit, actuele kwaliteit en de feitelijke lozingsroute.",{size:9,bold:true,color:C.teal});
  if(p.length)pages.push(p);
