@@ -74,7 +74,7 @@ function readMeasure(n,field,base,codes){
 }
 function parseStudy(s,study,geometry,codes,buffer=0){
  const root=assertDispatch(xml(s),"dispatchDataResponse"),obj=all(root,"SAD_O")[0];if(!obj||text(obj,"broId")!==study.id)throw Error("Geen geldig actueel SAD-object voor "+study.id);
- const result={rows:[],locations:[],missing:0,outside:0,inside:0,nearby:0,noAnalyses:0};
+ const result={rows:[],locations:[],missing:0,outside:0,inside:0,nearby:0,noAnalyses:0,guid:text(obj,"identification")};
  for(const mp of all(obj,"MeasurementPoint")){
   if(text(mp,"type")!=="peilbuis"&&!all(mp,"GroundwaterSampling").length)continue;
   const xy=pointFromXML(mp);if(!xy){result.missing++;continue;}
@@ -197,6 +197,26 @@ function rebuildIncluded(){
 }
 function statusLabel(st){const r=done.get(st.id);if(isRelevant(r))return (excludedStudies.has(st.id)?"Uitgesloten door gebruiker":"Meegenomen")+" · "+r.inside+" binnen gebied"+(r.nearby?" · "+r.nearby+" in buffer (min. "+Math.min(...r.locations.filter(p=>p.insideArea===false).map(p=>p.distanceM))+" m)":"")+" · "+r.rows.length+" meetwaarden"+(r.missing?" · "+r.missing+" onbekende locaties":"");if(r)return r.missing?"Locatie onbekend – niet beoordeelbaar":"Geen peilbuis binnen zoekgebied";if(!planned.has(st.id))return "Buiten periode – niet opgevraagd";if(failures.has(st.id))return "Niet opgehaald: "+failures.get(st.id);return busy?"Nog in wachtrij":"Nog niet opgehaald";}
 function selectionChanged(){rebuildIncluded();page=0;renderStudies();$("analysisStatus").textContent=statusText();callbacks.changed();}
+function linkStudy(st){return {id:st.id,guid:done.get(st.id)?.guid||fullStudies.get(st.id)?.result?.guid||st.guid||""};}
+function nazcaStatus(message=""){
+ const node=$("nazcaStatus"),n=window.NazcaLinks;if(node&&n)node.textContent=(message?message+" ":"")+n.count+" koppelsleutel(s) "+(n.stored?"lokaal opgeslagen.":"in deze sessie; browseropslag niet beschikbaar.");
+}
+function nazcaStudyEntry(st,row){
+ const n=window.NazcaLinks;if(!n)return row;
+ const wrap=el("div","study-entry"),actions=el("div","study-link-actions"),info=linkStudy(st),match=n.resolve(info);
+ wrap.append(row);
+ if(match.id){const a=el("a","study-nazca-link","Open Nazca");a.href=n.url(match.id);a.target="_blank";a.rel="noopener noreferrer";actions.append(a);}
+ const edit=el("button","secondary study-link-edit",match.id?"Wijzig ID":match.conflict?"Herstel Nazca-koppeling":"Koppel Nazca-ID");edit.type="button";edit.setAttribute("aria-label",edit.textContent+" voor "+(st.name||st.id));
+ edit.onclick=()=>{const v=window.prompt("Nazca onderzoekID of volledige OD NHN-link voor "+(st.name||st.id)+". Laat leeg om de koppeling te verwijderen.",match.id);if(v===null)return;try{n.set(info,v);nazcaStatus("Koppeling gewijzigd.");renderStudies();}catch(e){nazcaStatus(e.message);window.alert(e.message);}};
+ actions.append(edit);wrap.append(actions);return wrap;
+}
+function initNazca(){
+ const n=window.NazcaLinks,importer=$("nazcaImport"),download=$("nazcaExport"),clear=$("nazcaClear");if(!n||!importer||!download||!clear)return;
+ importer.onchange=async()=>{const f=importer.files?.[0];if(!f)return;try{if(f.size>8*1024*1024)throw Error("CSV is groter dan 8 MB.");const r=n.importCSV(await f.text());nazcaStatus(r.added+" nieuwe koppelsleutel(s) ingelezen.");renderStudies();}catch(e){nazcaStatus("Import niet uitgevoerd: "+e.message);}finally{importer.value="";}};
+ download.onclick=()=>{const u=URL.createObjectURL(new Blob([n.csv()],{type:"text/csv;charset=utf-8"})),a=el("a");a.href=u;a.download="Nazca_koppeltabel_ODNHN.csv";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);};
+ clear.onclick=()=>{if(window.confirm("Alle lokale Nazca-koppelingen uit deze browser verwijderen?")){n.clear();nazcaStatus("Koppeltabel gewist.");renderStudies();}};
+ nazcaStatus();
+}
 function renderStudies(){
  const box=$("analysisStudies"),old=box.querySelector?.(".study-list"),scroll=old?.scrollTop||0,wasOpen=box.querySelector?.("details.study-other")?.open||false;box.replaceChildren();const stop=$("analysisStop"),resume=$("analysisLoad");
  if(stop){stop.hidden=!busy;stop.disabled=!busy||!!work?.signal.aborted;}
@@ -208,9 +228,9 @@ function renderStudies(){
  if(stats.olderSkipped)box.append(el("p","caption",stats.olderSkipped+" oudere of onbekend gedateerde kandidaatonderzoeken niet opgevraagd."));if(stats.olderExtra)box.append(el("p","caption","Automatisch "+stats.olderExtra+" oudere of onbekend gedateerde kandidaatonderzoeken toegevoegd."));
  if(relevant.length){
   const actions=el("div","area-actions"),on=el("button","secondary","Alles meenemen"),off=el("button","secondary","Alles uitsluiten");on.type=off.type="button";on.disabled=!stats.excluded;off.disabled=!stats.included;on.onclick=()=>{for(const st of relevant)excludedStudies.delete(st.id);selectionChanged();};off.onclick=()=>{for(const st of relevant)excludedStudies.add(st.id);selectionChanged();};actions.append(on,off);box.append(actions);
-  const list=el("div","study-list");for(const st of relevant){const label=el("label","study-row"),cb=el("input");cb.type="checkbox";cb.checked=!excludedStudies.has(st.id);cb.setAttribute("aria-label","Onderzoek meenemen: "+(st.name||st.id));const t=el("span","",st.name||st.id);t.append(el("small","",st.id+" · "+str(st.date)+" · "+statusLabel(st)+(st.review==="ja"?" · in onderzoek":"")));label.append(cb,t);list.append(label);cb.onchange=()=>{cb.checked?excludedStudies.delete(st.id):excludedStudies.add(st.id);selectionChanged();};}box.append(list);list.scrollTop=scroll;
+  const list=el("div","study-list");for(const st of relevant){const label=el("label","study-row"),cb=el("input");cb.type="checkbox";cb.checked=!excludedStudies.has(st.id);cb.setAttribute("aria-label","Onderzoek meenemen: "+(st.name||st.id));const t=el("span","",st.name||st.id);t.append(el("small","",st.id+" · "+str(st.date)+" · "+statusLabel(st)+(st.review==="ja"?" · in onderzoek":"")));label.append(cb,t);list.append(nazcaStudyEntry(st,label));cb.onchange=()=>{cb.checked?excludedStudies.delete(st.id):excludedStudies.add(st.id);selectionChanged();};}box.append(list);list.scrollTop=scroll;
  }
- if(other.length){const detail=el("details","study-other"),summary=el("summary","",other.length+" overige kandidaatonderzoeken (geen bevestigde peilbuis binnen gebied / nog in verwerking)");detail.append(summary);const list=el("div","study-list other-study-list");for(const st of other){const row=el("div","study-row"),t=el("span","",st.name||st.id);t.append(el("small","",st.id+" · "+str(st.date)+" · "+statusLabel(st)));row.append(t);list.append(row);}detail.append(list);detail.open=wasOpen;box.append(detail);}
+ if(other.length){const detail=el("details","study-other"),summary=el("summary","",other.length+" overige kandidaatonderzoeken (geen bevestigde peilbuis binnen gebied / nog in verwerking)");detail.append(summary);const list=el("div","study-list other-study-list");for(const st of other){const row=el("div","study-row"),t=el("span","",st.name||st.id);t.append(el("small","",st.id+" · "+str(st.date)+" · "+statusLabel(st)));row.append(t);list.append(nazcaStudyEntry(st,row));}detail.append(list);detail.open=wasOpen;box.append(detail);}
 }
 function statusText(){if(searchState==="not-started")return "Nog geen SAD-onderzoek uitgevoerd.";if(searchState==="planning")return "Automatische zoekbuffer bepalen (grondwaterstroming, bemaling en locatiesignalering)…";if(searchState==="searching")return "Beschikbare SAD-onderzoeken zoeken (zoekbuffer "+searchBuffer+" m)…";if(searchState==="error")return "SAD-onderzoeken konden niet worden opgehaald.";if(!candidates.length)return "Geen SAD-onderzoeken gevonden in de zoekrechthoek. Dit bewijst niet dat grondwater schoon is.";
  const st=studyStats();return (busy?"Automatisch laden: ":"")+"Zoekbuffer "+searchBuffer+" m · "+st.loaded+" van "+st.found+" geselecteerde kandidaatonderzoeken geladen · "+st.included+" relevante onderzoeken meegenomen · "+records.length+" meetwaarden"+(st.excluded?" · "+st.excluded+" uitgesloten":"")+(st.failed?" · "+st.failed+" niet opgehaald":"")+(st.pending?" · "+st.pending+" nog te laden":"")+(st.unknown?" · "+st.unknown+" locatie onbekend":"")+(searchLimit?" · bronlimiet bereikt":"")+".";
@@ -393,6 +413,7 @@ function init(m,opts){
   buffer.onchange=changed;distance.onchange=changed;updateBufferUI();
  }
 
+ initNazca();
  $("analysisSearch").onclick=searchStudies;$("analysisLoad").onclick=loadStudies;$("analysisStop").onclick=stopStudies;$("analysisFilter").oninput=()=>{filterText=$("analysisFilter").value;page=0;renderResults();};$("analysisDownload").onclick=download;
  document.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&mode){endMode();$("areaStatus").textContent="Selectie geannuleerd.";}});
  endMode();$("areaClear").disabled=true;$("analysisStatus").textContent=statusText();
@@ -409,7 +430,7 @@ function renderWellMarkers(){
   marker.bindPopup("<strong>"+esc(w.code+" · "+(w.well||"SAD-peilbuis"))+"</strong><br>"+esc(w.broId||"")+(w.insideArea===false?"<br>Buiten werkgebied: "+w.distanceM+" m":"")+"<br>"+esc(window.WellReport.LABELS[w.state])+"<br>"+w.count+" meetwaarden"+(w.substances.length?"<br><strong>Hoger:</strong> "+esc(w.substances.join(", ")):"")+(w.uncertainSubstances.length?"<br><strong>Onzeker:</strong> "+esc(w.uncertainSubstances.join(", ")):"")+(w.limitHighSubstances.length?"<br><strong>Niet aangetoond; rapportagegrens boven toetswaarde:</strong> "+esc(w.limitHighSubstances.join(", ")):"")+"<br><small>Historische grondwateranalyses, geen lozingsmonster.</small>");marker.addTo(measureLayer);wellMarkers.set(w.key,marker);
  }
 }
-window.getAreaReport=()=>{rebuildIncluded();const ctx=callbacks?.context(),stats=studyStats(),b=area?bufferReport():null;return {points:activeResults().flatMap(x=>x.locations||[]),label:area?.label||"Geen gebied geselecteerd",size:area?areaM2(area.geometry):null,geometry:area?.geometry||null,rows:records.map(r=>({...r,officialComparison:ctx?comparison(r,ctx):null})),status:statusText(),busy,searchState,complete:searchState==="ready"&&!busy&&done.size===planned.size&&!needsOlder()&&!searchLimit&&!failures.size&&!missingCoordinates&&!b?.limited&&!b?.interrupted&&!b?.stale,periodStart,searchBuffer:area?searchBuffer:0,bufferInfo:b,studyStats:stats,studies:candidates.filter(c=>planned.has(c.id)).map(c=>({id:c.id,name:c.name,date:c.date,state:statusLabel(c),relevant:isRelevant(done.get(c.id)),excluded:excludedStudies.has(c.id),unresolved:!done.has(c.id)||!!done.get(c.id)?.missing})),missingCoordinates,insidePoints,searchLimit};};
+window.getAreaReport=()=>{rebuildIncluded();const ctx=callbacks?.context(),stats=studyStats(),b=area?bufferReport():null;return {points:activeResults().flatMap(x=>x.locations||[]),label:area?.label||"Geen gebied geselecteerd",size:area?areaM2(area.geometry):null,geometry:area?.geometry||null,rows:records.map(r=>({...r,officialComparison:ctx?comparison(r,ctx):null})),status:statusText(),busy,searchState,complete:searchState==="ready"&&!busy&&done.size===planned.size&&!needsOlder()&&!searchLimit&&!failures.size&&!missingCoordinates&&!b?.limited&&!b?.interrupted&&!b?.stale,periodStart,searchBuffer:area?searchBuffer:0,bufferInfo:b,studyStats:stats,studies:candidates.filter(c=>planned.has(c.id)).map(c=>({id:c.id,name:c.name,date:c.date,nazcaId:window.NazcaLinks?.resolve(linkStudy(c)).id||"",state:statusLabel(c),relevant:isRelevant(done.get(c.id)),excluded:excludedStudies.has(c.id),unresolved:!done.has(c.id)||!!done.get(c.id)?.missing})),missingCoordinates,insidePoints,searchLimit};};
 window.getSewerAreaReference=()=>{if(!area)return null;const b=bounds(area.geometry);return {lat:(b[1]+b[3])/2,lng:(b[0]+b[2])/2};};
 window.focusAnalysisWell=(k)=>{const marker=wellMarkers.get(k);if(!marker)return false;focusedWell=k;for(const [id,m] of wellMarkers){const on=id===k;m.setStyle({color:on?"#82368c":"#fff",weight:on?3:1.5});m.setRadius(on?10:6);}map.setView(marker.getLatLng(),Math.max(map.getZoom(),18));marker.openPopup();return true;};
 window.zoomResearchArea=()=>{if(!area)return false;const b=bounds(area.geometry);map.fitBounds([[b[1],b[0]],[b[3],b[2]]],{padding:[35,35],maxZoom:19});return true;};

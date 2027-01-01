@@ -11,7 +11,7 @@ function wrap(s,size,max){const words=clean(s).split(/\s+/),lines=[];let line=""
 const rgb=a=>a.join(" "),num=n=>Number(n).toFixed(2);
 function createPdf(data,blocks=null){
  const capture=(type,value)=>{if(blocks)blocks.push({type,...value});};
- const pages=[],images=[];let p=[],y=0;
+ const pages=[],images=[],pageAnnotations=new Map();let p=[],y=0;
  const text=(x,t,s,size=10,bold=false,color=C.ink)=>p.push("BT /"+(bold?"F2":"F1")+" "+size+" Tf "+rgb(color)+" rg 1 0 0 1 "+num(x)+" "+num(H-t)+" Tm <"+hex(s)+"> Tj ET");
  const rect=(x,t,w,h,fill,stroke)=>p.push((fill?rgb(fill)+" rg ":"")+(stroke?rgb(stroke)+" RG .7 w ":"")+[x,H-t-h,w,h].map(num).join(" ")+" re "+(fill&&stroke?"B":fill?"f":"S"));
  const line=(x,t,x2,t2,color=C.line)=>p.push(rgb(color)+" RG .6 w "+num(x)+" "+num(H-t)+" m "+num(x2)+" "+num(H-t2)+" l S");
@@ -24,9 +24,9 @@ function createPdf(data,blocks=null){
  function para(s,{size=10,bold=false,color=C.ink,x=M,max=R-M,leading=14,after=7}={}){capture("para",{text:s,bold});const lines=wrap(s,size,max);if(lines.length*leading+after<=H-160)need(lines.length*leading+after);for(const t of lines){need(leading);text(x,y,t,size,bold,color);y+=leading;}y+=after;}
  function kv(k,v){capture("kv",{key:k,value:v||"Onbekend"});const l=wrap(v||"Onbekend",10,R-M-137);need(Math.max(19,l.length*13+6));text(M,y,k,9,true,C.muted);for(let i=0;i<l.length;i++)text(M+137,y+i*13,l[i],10,false);y+=Math.max(19,l.length*13+6);}
  function banner(s){capture("para",{text:s,bold:true});const lines=wrap(s,10,R-M-24);need(lines.length*14+25);rect(M,y-13,R-M,lines.length*14+15,C.soft,C.line);lines.forEach((v,i)=>text(M+12,y+i*14,v,10,true,C.teal));y+=lines.length*14+14;}
- function table(headers,widths,items,{color=C.teal,size=8.5}={}){
+ function table(headers,widths,items,{color=C.teal,size=8.5,links=[]}={}){
   if(!items.length)return;
-  capture("table",{headers,rows:items,widths});
+  capture("table",{headers,rows:items,widths,links});
   const hLines=headers.map((h,i)=>wrap(h,8.5,widths[i]-12)),hH=Math.max(...hLines.map(a=>a.length))*11+12;
   function th(first=25){need(hH+first);let x=M;rect(M,y-9,R-M,hH,color);hLines.forEach((ls,i)=>{ls.forEach((l,j)=>text(x+6,y+3+j*11,l,8.5,true,C.white));x+=widths[i];});y+=hH;}
   const rowHeight=row=>Math.max(1,...row.map((v,j)=>wrap(v??"",size,widths[j]-12).length))*11+12;th(Math.min(rowHeight(items[0]),H-150-hH));items.forEach((row,i)=>{const cells=row.map((v,j)=>wrap(v??"",size,widths[j]-12)),height=Math.max(1,...cells.map(l=>l.length))*11+12;
@@ -35,7 +35,12 @@ function createPdf(data,blocks=null){
    let offset=0,max=Math.max(...cells.map(l=>l.length));
    while(offset<max){let available=Math.floor((H-55-y-12)/11);if(available<1){newPage();th();available=Math.floor((H-55-y-12)/11);}
     let n=Math.min(available,max-offset),rh=n*11+12;rect(M,y-9,R-M,rh,i%2?C.soft:C.white,C.line);let x=M;
-    cells.forEach((ls,j)=>{ls.slice(offset,offset+n).forEach((l,k)=>text(x+6,y+3+k*11,l,size,j===0,j===0?color:C.ink));x+=widths[j];});y+=rh;offset+=n;if(offset<max){newPage();th();}
+    cells.forEach((ls,j)=>{
+     const href=links[i]?.[j],linked=!!href&&window.NazcaLinks?.isUrl(href);
+     ls.slice(offset,offset+n).forEach((l,k)=>{const t=y+3+k*11,ink=linked?[.12,.32,.54]:j===0?color:C.ink;text(x+6,t,l,size,j===0,ink);if(linked)line(x+6,t+1.6,x+6+Math.min(width(l,size),widths[j]-12),t+1.6,ink);});
+     if(linked&&ls.slice(offset,offset+n).length){if(!pageAnnotations.has(p))pageAnnotations.set(p,[]);pageAnnotations.get(p).push({href,rect:[x+3,H-(y+rh-9),x+widths[j]-3,H-(y-9)]});}
+     x+=widths[j];
+    });y+=rh;offset+=n;if(offset<max){newPage();th();}
    }
   });y+=13;
  }
@@ -281,7 +286,11 @@ function createPdf(data,blocks=null){
  heading(technical?"Bijlage 1 – Beschikbare bodemonderzoeken":"Beschikbare bodemonderzoeken");
  const relevant=(area.studies||[]).filter(st=>st.relevant||st.unresolved||st.excluded);
  if(area.periodStart!==undefined)kv("Rapportdatum vanaf",area.periodStart||"Alle datums");
- if(relevant.length)table(["BRO-ID / rapportdatum","Onderzoek","Status"],[120,220,169.28],relevant.map(st=>[st.id+" / "+(st.date||"datum onbekend"),st.name||"",st.state]),{size:9});
+ if(relevant.length){
+  const urls=relevant.map(st=>window.NazcaLinks?.url(st.nazcaId)||"");
+  table(["BRO-ID / rapportdatum","Onderzoek","Status","Nazca"],[120,157,150,82.28],relevant.map((st,i)=>[st.id+" / "+(st.date||"datum onbekend"),st.name||"",st.state,urls[i]?"Open Nazca":"Niet gekoppeld"]),{size:9,links:urls.map(u=>u?{3:u}:{})});
+  para("Nazca-links zijn alleen beschikbaar bij een bekende koppeling met het interne onderzoekID. Toegang tot Nazca vereist de gebruikelijke rechten.",{size:8.5,color:C.muted});
+ }
  else para("Geen relevante of onopgeloste bodemonderzoeken voor deze selectie.",{size:9});
  if(area.studyStats){const st=area.studyStats;if(st.olderExtra)para(st.olderExtra+" oudere/onbekend gedateerde kandidaatonderzoeken aanvullend geraadpleegd wegens beperkte recente informatie.",{size:9});if(st.olderSkipped)para(st.olderSkipped+" kandidaatonderzoeken buiten gekozen periode niet opgevraagd.",{size:9});para(technical?st.found+" kandidaatonderzoeken | "+st.loaded+" geraadpleegd | "+st.included+" meegenomen | "+st.excluded+" uitgesloten | "+st.irrelevant+" zonder peilbuis binnen zoekgebied | "+st.unknown+" locatie onbekend | "+st.failed+" mislukt | "+st.pending+" nog niet geraadpleegd.":st.included+" relevante onderzoeken meegenomen; "+st.excluded+" uitgesloten. "+summary.coverage+".",{size:9});}
  if(technical){
@@ -311,7 +320,7 @@ function createPdf(data,blocks=null){
   }else para(t?.status||"Stromingsscreening niet beschikbaar.",{size:9});
  }
  subheading("Bronnen en verantwoording");
- para("Lozingenviewer OD NHN · versie "+(data.plus?.version||"1.9.2")+" · "+(data.date||"")+" | BRO SAD, PDOK / Kadaster, HHNK GIO; grondwater: TNO-GDN (REGIS II, GeoTOP, NHI-LHM), BRO WDM/GLD, Klimaateffectatlas. Provinciale signalen: grondwaterbeschermingskaart en bodemvisie.",{size:8.5,leading:11});
+ para("Lozingenviewer OD NHN · versie "+(data.plus?.version||"1.9.3")+" · "+(data.date||"")+" | BRO SAD, PDOK / Kadaster, HHNK GIO; grondwater: TNO-GDN (REGIS II, GeoTOP, NHI-LHM), BRO WDM/GLD, Klimaateffectatlas. Provinciale signalen: grondwaterbeschermingskaart en bodemvisie.",{size:8.5,leading:11});
  para("Toetswaarden: aangeleverde toetswaardetabel, alleen eenduidig gekoppelde parameters, passende eenheden en hoedanigheden. Controleer geldende regels en toepasselijkheid: "+(data.law||"https://lokaleregelgeving.overheid.nl/CVDR702775")+".",{size:8.5,leading:11});
  para("Ondersteunende beoordeling, geen besluit, vergunning of waterkwaliteitsverklaring. Controleer representativiteit, actuele kwaliteit en de feitelijke lozingsroute.",{size:9,bold:true,color:C.teal});
  if(p.length)pages.push(p);
@@ -319,7 +328,7 @@ function createPdf(data,blocks=null){
  const imageIds=images.map(im=>{const id=objects.length,stream=im.hex+">";objects.push("<< /Type /XObject /Subtype /Image /Width "+im.width+" /Height "+im.height+" /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCIIHexDecode /DCTDecode] /Length "+stream.length+" >>\nstream\n"+stream+"\nendstream");return id;});
  const xobjects=imageIds.map((id,i)=>"/Im"+(i+1)+" "+id+" 0 R").join(" ");
  const ids=[];
- pages.forEach((page,i)=>{p=page;line(M,H-42,R,H-42);text(M,H-25,"Lozingenviewer OD NHN  |  "+String(data.date||""),8,false,C.muted);text(R-66,H-25,"Pagina "+(i+1)+" / "+pages.length,8,false,C.muted);const stream=p.join("\n")+"\n";const id=objects.length;ids.push(id);objects.push("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 "+W+" "+H+"] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << "+xobjects+" >> >> /Contents "+(id+1)+" 0 R >>");objects.push("<< /Length "+stream.length+" >>\nstream\n"+stream+"endstream");});
+ pages.forEach((page,i)=>{p=page;line(M,H-42,R,H-42);text(M,H-25,"Lozingenviewer OD NHN  |  "+String(data.date||""),8,false,C.muted);text(R-66,H-25,"Pagina "+(i+1)+" / "+pages.length,8,false,C.muted);const stream=p.join("\n")+"\n";const annotations=(pageAnnotations.get(page)||[]).map(a=>{const id=objects.length;objects.push("<< /Type /Annot /Subtype /Link /Rect ["+a.rect.map(num).join(" ")+"] /Border [0 0 0] /A << /S /URI /URI <"+hex(a.href)+"> >> >>");return id+" 0 R";});const id=objects.length;ids.push(id);objects.push("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 "+W+" "+H+"] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << "+xobjects+" >> >> /Contents "+(id+1)+" 0 R"+(annotations.length?" /Annots ["+annotations.join(" ")+"]":"")+" >>");objects.push("<< /Length "+stream.length+" >>\nstream\n"+stream+"endstream");});
  objects[2]="<< /Type /Pages /Count "+ids.length+" /Kids ["+ids.map(i=>i+" 0 R").join(" ")+"] >>";
  let output="%PDF-1.4\n",offsets=[0];for(let i=1;i<objects.length;i++){offsets[i]=output.length;output+=i+" 0 obj\n"+objects[i]+"\nendobj\n";}
  const start=output.length;output+="xref\n0 "+objects.length+"\n0000000000 65535 f \n"+offsets.slice(1).map(n=>String(n).padStart(10,"0")+" 00000 n \n").join("")+"trailer\n<< /Size "+objects.length+" /Root 1 0 R >>\nstartxref\n"+start+"\n%%EOF\n";

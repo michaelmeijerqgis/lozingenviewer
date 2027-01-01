@@ -209,3 +209,17 @@ header{min-height:70px;padding:8px 20px}
 @media(max-width:540px){.help-dialog{width:calc(100% - 20px);max-height:calc(100dvh - 20px)}.help-header{padding:15px 16px 12px}.help-content{padding:0 16px 18px}.help-report-grid{grid-template-columns:1fr}}
 @media print{.help-dialog{display:none!important}}
 .help-content:focus-visible{outline:2px solid var(--brand-purple);outline-offset:-3px}
+
+
+/* Nazca: optionele lokale koppelingen, onafhankelijk van onderzoekselectie. */
+.nazca-settings{margin:0 0 10px;padding:9px 10px;border:1px solid var(--line);border-radius:6px;background:#fafcfc;}
+.nazca-settings summary{font-size:13px;font-weight:650;cursor:pointer;color:var(--accent);}
+.nazca-settings .field{margin:8px 0;}
+.nazca-settings input[type=file]{font-size:12px;width:100%;max-width:100%;}
+.study-entry{border-bottom:1px solid var(--line);}
+.study-entry:last-child{border-bottom:0;}
+.study-entry .study-row{border-bottom:0;}
+.study-link-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:0 10px 8px 32px;}
+.study-nazca-link{color:#375d91;font-size:12px;font-weight:650;text-decoration:underline;}
+.study-link-actions .study-link-edit{margin:0;padding:4px 8px;font-size:11px;min-height:0;}
+@media print{.nazca-settings{display:none!important;}}
