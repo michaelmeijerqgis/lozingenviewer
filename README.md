@@ -450,3 +450,11 @@ Bron: https://www.pdok.nl/ogc-webservices/-/article/bro-milieuhygi%C3%ABnisch-bo
 ## Versie 1.9.1 — locatiekaart op eerste rapportpagina
 
 Het beknopte en technische rapport tonen een compacte BRT-locatiekaart met de begrenzing van het geselecteerde onderzoeksgebied, direct boven de samenvatting. Dezelfde kaart wordt opgenomen in Word. Zoekbuffer, meetpunten en lozingspunt bepalen de uitsnede niet. Bij uitval van de achtergrondkaart blijft de begrenzing zichtbaar.
+
+
+## Versie 1.9.2 — grondwaterstreefwaarden en meetfractie
+
+- BRO SAD-hoedanigheid 9 (opgeloste fractie) wordt voor eenduidig gekoppelde metalen geaccepteerd bij de vergelijking met grondwaterstreefwaarden. Geen gelijkstelling of omrekening naar totaal voor emissiereferenties (bodem/riool/oppervlaktewater) of HHNK-advies; de bestaande voorwaarden blijven gelden.
+- Historische ondiepe/diepe streefwaarde: geldige filterstelling in m t.o.v. maaiveld is leidend (volledig t/m 10 m-mv: ondiep; volledig vanaf 10 m-mv: diep). Bij ontbrekende/afwijkende referentie of een filter over 10 m-mv worden beide beschikbare diepten als scenario beschouwd. Een bevestigde overschrijding vergt dan overschrijding van beide referenties; bij slechts één beschikbare referentie of uiteenlopende signalen geen bevestigde dieptespecifieke overschrijding. Rapportagegrenzen blijven onderscheiden. Algemene streefwaarden blijven van toepassing. De dieptekeuze in de interface geldt voor manueel ingevoerde analyses.
+- Rapportages onderscheiden niet-vergelijkbare toetsingen, laboratoriummetingen zonder toepasselijke referentie en onzekere/rapportagegrensvergelijkingen. Geen aanvullende toetswaarden ingevuld.
+- Casus SAD000000071198: peilbuis 13 (1,50–2,50 m-mv) 60 µg/l Ba, streefwaarde ondiep 50 µg/l; peilbuis 1 (zelfde diepte) 66 µg/l Ba, beide opgelost. Alleen peilbuis 13 ligt binnen het gekozen perceel Andijk K 3558 zonder zoekbuffer.

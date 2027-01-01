@@ -8,9 +8,9 @@ const num=v=>v===""||v==null?null:Number(v);
 const fmt=v=>Number.isFinite(v)?v.toLocaleString("nl-NL",{maximumSignificantDigits:3}):"–";
 const coord=p=>Array.isArray(p)&&p.slice(0,2).length===2&&p.slice(0,2).every(Number.isFinite);
 const categories=[
- {label:"Emissiereferentie",title:"Overschrijding van emissiegrenswaarde",keys:["bodem","riool","official"],note:"Historische vergelijking met routegebonden emissiereferenties; juridische toepasselijkheid afzonderlijk controleren."},
- {label:"HHNK-advies",title:"Overschrijding van HHNK-advies",keys:["hhnk"],note:"Aangeleverde HHNK-adviesreferenties, vooral relevant voor schoonwaterriool; geen zelfstandige wettelijke emissiegrens."},
- {label:"Streefwaarde",title:"Overschrijding van streefwaarde",keys:["ondiep","diep","algemeen"],note:"Signaal voor grondwaterkwaliteit; geen emissiegrens."}
+ {label:"Emissiereferentie",title:"Overschrijding van emissiegrenswaarde",keys:["bodem","riool","official"],note:"Historische vergelijking met routegebonden emissiereferenties; opgeloste fracties worden niet automatisch gelijkgesteld aan de vereiste emissiefractie. Juridische toepasselijkheid afzonderlijk controleren."},
+ {label:"HHNK-advies",title:"Overschrijding van HHNK-advies",keys:["hhnk"],note:"Aangeleverde HHNK-adviesreferenties, vooral relevant voor schoonwaterriool; geen zelfstandige wettelijke emissiegrens. Opgeloste fracties worden niet automatisch gelijkgesteld aan de adviesreferentie."},
+ {label:"Streefwaarde",title:"Overschrijding van streefwaarde",keys:["ondiep","diep","algemeen"],note:"Signaal voor grondwaterkwaliteit; geen emissiegrens. Opgeloste metaalfracties worden meegenomen. Bij historische metingen bepaalt de filterstelling t.o.v. maaiveld de ondiepe of diepe streefwaarde."}
 ];
 const filterKey=r=>[W().key(r),r.filterId||r.filter||"",r.upper??"",r.lower??"",r.reference||"",r.filterUnit||""].join("|");
 function distanceLabel(r){
@@ -56,7 +56,12 @@ function wellAdvice(w){
 }
 function summarize(data,wells){
  const area=data.area||{},rows=area.rows||[],ctx=data.context||{},wr=W();
- wells=wells||wr.build(area.points||[],rows,ctx);const over=wr.table(wells,"above"),tests=rows.flatMap(r=>wr.checks(r,ctx)),certain=["above","below","censored"],comp=tests.filter(t=>certain.includes(t.state)),uncertain=tests.filter(t=>["limit_high","uncertain"].includes(t.state)),groups=categories.map(g=>{const higher=over.filter(v=>g.keys.includes(v.key)),relevant=tests.filter(t=>g.keys.includes(t.key)),applicable=g.label!=="HHNK-advies"||["hem","opp","unknown"].includes(ctx.route);return {...g,higher,substances:uniq(higher.map(x=>x.substance)),wellCount:uniq(higher.map(x=>x.wellKey)).length,comparable:relevant.filter(t=>certain.includes(t.state)).length,uncertain:relevant.filter(t=>["limit_high","uncertain"].includes(t.state)).length,applicable};});
+ wells=wells||wr.build(area.points||[],rows,ctx);
+ const over=wr.table(wells,"above"),perRow=rows.map(r=>({r,tests:wr.checks(r,ctx)})),tests=perRow.flatMap(x=>x.tests),certain=["above","below","censored"],comp=tests.filter(t=>certain.includes(t.state)),uncertain=tests.filter(t=>["limit_high","uncertain"].includes(t.state)),notComparable=tests.filter(t=>t.state==="not_comparable"),noReference=perRow.filter(x=>x.r.type==="Laboratorium"&&!x.tests.length).length;
+ const groups=categories.map(g=>{
+  const higher=over.filter(v=>g.keys.includes(v.key)),relevant=tests.filter(t=>g.keys.includes(t.key)),applicable=g.label!=="HHNK-advies"||["hem","opp","unknown"].includes(ctx.route);
+  return {...g,higher,substances:uniq(higher.map(x=>x.substance)),wellCount:uniq(higher.map(x=>x.wellKey)).length,comparable:relevant.filter(t=>certain.includes(t.state)).length,uncertain:relevant.filter(t=>["limit_high","uncertain"].includes(t.state)).length,notComparable:relevant.filter(t=>t.state==="not_comparable").length,noReference:applicable?perRow.filter(x=>x.r.type==="Laboratorium"&&!x.tests.some(t=>g.keys.includes(t.key))).length:0,applicable};
+ });
  const t=data.transport,linked=new Map((t&&!t.pending?t.wells||[]:[]).filter(w=>w.filterKey).map(w=>[w.filterKey,w])),filters=new Map();
  for(const w of wells)for(const {r,t:test} of w.above){const key=filterKey(r);if(!filters.has(key))filters.set(key,{key,well:w,source:r,substances:[],dates:[],tests:[]});const v=filters.get(key);v.substances.push(r.substance);v.dates.push(r.date);v.tests.push(test.key);}
  const details=[...filters.values()].map(v=>{
@@ -70,7 +75,7 @@ function summarize(data,wells){
   const reason=m?.reason||(r.review==="ja"?"Registratie in onderzoek":t?.pending?"Stromingsscreening nog niet afgerond":"Geen eenduidige stromingsscreening beschikbaar");
   return {code:v.well.code,well:v.well.well||r.well||"Onbekend",broId:r.broId,filter:r.filter||r.filterId||"Onbekend",depth:depthLabel(r),distance:near,dates:date.length?date[0]+(date.length>1?" t/m "+date.at(-1):""):"Onbekend",substances:uniq(v.substances).sort(),reason,angle:m?.angle,compass:m?.compass,model:m?.modelLayer,unit:m?.unit,linked:!!m?.linked,velocity:m?.velocity,time:m?.time,pump:m?.pump,position:m?.position,refDistance:m?.refDistance,contourRelation:m?.contourRelation,drawdown:m?.drawdown,interpretation,m};
  });
- const incomplete=!area.complete||area.searchState!=="ready"||!comp.length||uncertain.length>0;
+ const incomplete=!area.complete||area.searchState!=="ready"||!comp.length||uncertain.length>0||notComparable.length>0||noReference>0;
  const actual=data.plus?.actual||[],actualAbove=actual.some(a=>a.state==="Overschrijding");
  const signalIssues=(data.plus?.signals||[]).filter(([_,s])=>/bron niet beschikbaar|nog niet|niet vastgesteld|onbekend|niet volledig|ontbreken/i.test(s));
  const positiveSignal=(data.plus?.signals||[]).some(([_,s])=>/^Overlap|^[1-9]\d* geregistreerde/i.test(s));
@@ -84,7 +89,10 @@ function summarize(data,wells){
  else if(over.length)actions.push("Historische streefwaardeoverschrijding(en): beoordeel ligging, ouderdom, filterdiepte en stoffenpakket.");
  if(old)actions.push("Alle historische meetdatums zijn ouder dan 10 jaar of onbekend; actuele representativiteit afzonderlijk beoordelen.");
  if(actualAbove)actions.push("Ingevoerde lozingswatermeting hoger dan een geselecteerde referentie; controleer welke referentie daadwerkelijk van toepassing is.");
- if(incomplete)actions.push(!comp.length?"Onvoldoende eenduidig vergelijkbare historische meetgegevens.":"Beoordeling beperkt door "+(!area.complete?"bronraadpleging of selectie":"rapportagegrenzen of onzekere vergelijkingen")+".");
+ if(!comp.length)actions.push("Onvoldoende eenduidig vergelijkbare historische meetgegevens.");
+ if(!area.complete||area.searchState!=="ready")actions.push("Beoordeling beperkt door bronraadpleging of selectie.");
+ if(uncertain.length)actions.push("Beoordeling beperkt door rapportagegrenzen of onzekere vergelijkingen.");
+ if(notComparable.length||noReference)actions.push("Niet alle historische metingen zijn toetsbaar; controleer hoedanigheid, diepte, eenheid en ontbrekende referenties.");
  if(locUnknown)actions.push("Lozingspunt en feitelijke aansluiting/uitmonding nog niet bevestigd.");
  if(transportUnknown)actions.push("Invloed op de bemaling niet vastgesteld; controleer onttrekkingsdiepte en grondwaterstroming op die diepte.");
  if(details.some(d=>d.contourRelation?.startsWith("Binnen")&&d.linked))actions.push("Historische overschrijding in hetzelfde modelpakket binnen de indicatieve verlagingscontour: beoordeel invloed met een bemalingsadvies en actuele analyses.");
@@ -96,7 +104,8 @@ function summarize(data,wells){
  if(signalIssues.length)actions.push("Controleer nog niet beschikbare of onzekere locatiebronnen.");
  if(area.studyStats?.excluded)actions.push(area.studyStats.excluded+" onderzoek(en) door gebruiker uitgesloten.");
  if(!actions.length)actions.push("Geen specifieke signalen binnen de beoordeelde gegevens; dit is geen toestemming om te lozen.");
- return {status,actions,details,groups,wells,tests,over,uncertain:uncertain.length,uniqueSubstances:uniq(over.map(x=>x.substance)),higherWells:uniq(over.map(x=>x.wellKey)).length,coverage:area.complete?"Opvraging binnen gekozen selectie afgerond":"Bronraadpleging beperkt of niet afgerond",actual};
+ return {status,actions,details,groups,wells,tests,over,uncertain:uncertain.length,notComparable:notComparable.length,noReference,uniqueSubstances:uniq(over.map(x=>x.substance)),higherWells:uniq(over.map(x=>x.wellKey)).length,coverage:area.complete?"Opvraging binnen gekozen selectie afgerond":"Bronraadpleging beperkt of niet afgerond",actual};
 }
 window.ReportInsights={categories,filterKey,depthLabel,distanceLabel,travel,distanceText,fmt,summarize,coord,flowOverview,drawdownText,locationText,naturalText,wellAdvice};
 })();
+

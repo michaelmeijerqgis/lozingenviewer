@@ -102,17 +102,20 @@ const NORM_MAP={"1259":"Naftaleen","401":"BTEX","1200":"Minerale olie","441":"Ca
 function ug(value,unit){if(value==null||String(value).trim()==="")return null;const n=Number(String(value).replace(",","."));if(!Number.isFinite(n)||n<0)return null;const u=String(unit).toLowerCase().replace(/μ|µ/g,"u").replace(/\s/g,"");const factor={"ug/l":1,"mg/l":1000,"g/l":1e6,"ng/l":.001}[u];return factor==null?null:factor*n;}
 function comparison(row,context){
  const {act,route,cat,norms,s}=context||{};if(route!=="opp"||s?.beheergebied!==true||!["aangewezen","niet_aangewezen"].includes(cat)||!norms?.[cat])return null;
- // Geen normvergelijking bij een andere matrix, andere hoedanigheid of onbekende eenheid.
- if(row.type!=="Laboratorium"||row.quantity!=="massaConcentratie"||row.condition!=="8"||row.review==="ja")return null;
  const label=NORM_MAP[row.parameter];if(!label)return null;
  const ref=norms[cat].find(r=>r[0]===label);if(!ref)return null;
  const m=String(ref[1]).match(/^([\d.,]+)\s*(.+)$/);if(!m)return null;
- const value=ug(row.value,row.unit),limit=ug(m[1],m[2]);if(value==null||limit==null)return null;
+ const unavailable=reason=>({state:"not_comparable",reference:ref[1],label,indicative:act!=="san",reason});
+ // De officiële oppervlaktewatervergelijking behoudt de oorspronkelijke fractie-eis.
+ if(row.review==="ja")return unavailable("BRO-registratie in onderzoek");
+ if(row.type!=="Laboratorium"||row.quantity!=="massaConcentratie")return unavailable("Geen laboratorium-massaconcentratie");
+ if(String(row.condition)!=="8")return unavailable(String(row.condition)==="9"?"Opgeloste fractie niet automatisch gelijkgesteld aan de vereiste emissiefractie.":"Hoedanigheid niet gelijkgesteld");
+ const value=ug(row.value,row.unit),limit=ug(m[1],m[2]);if(value==null||limit==null)return unavailable("Geen vergelijkbare waarde/eenheid");
  let state;
  if(row.limit==="LT")state=value>limit+Math.max(1e-14,Math.abs(limit)*1e-12)?"limit_high":"censored";
  else if(row.limit==="GT")state=value>=limit?"above":"uncertain";
- else if(!row.limit)state=value>limit?"above":"not-above";
- else return null;
+ else if(!row.limit||row.limit==="EQ")state=value>limit?"above":"not-above";
+ else return unavailable("Onbekend grenssymbool");
  return {state,reference:ref[1],label,indicative:act!=="san"};
 }
 function rowValue(row){return (row.limit==="LT"?"< ":row.limit==="GT"?"> ":row.limit?row.limit+" ":"")+(row.value||"Geen waarde")+(row.unit?" "+row.unit:"");}
@@ -323,7 +326,7 @@ function renderResults(){
   card.append(el("div","caption",[r.date||"Datum onbekend",r.type,"Peilbuis "+str(r.well),"Filter "+str(r.filter)].join(" · ")));
   card.append(el("div","caption","Filterstelling: "+filterDepth(r)+" · Monster: "+str(r.sample)+" · "+str(r.conditionLabel)));
   const source=el("div","caption");source.innerHTML='<a href="'+SAD+'objects/'+esc(r.broId)+'" target="_blank" rel="noopener noreferrer">'+esc(r.broId)+'</a> · '+esc(r.quality||"Regime onbekend")+(r.review==="ja"?" · in onderzoek":"");card.append(source);
-  if(c){const label=c.state==="above"?"Historische waarde boven referentie":c.state==="limit_high"?"Niet aangetoond – rapportagegrens boven toetswaarde; geen aangetoonde overschrijding":c.state==="uncertain"?"Ondergrens concentratie; vergelijking onzeker":c.state==="censored"?"Niet aangetoond – rapportagegrens op of onder toetswaarde":"Geen overschrijding in deze historische meetwaarde";card.append(el("div","analysis-ref",label+" · "+c.reference+(c.indicative?" (saneringsreferentie; geen norm voor ontwatering)":"")));}
+  if(c){const label=c.state==="not_comparable"?"Niet vergelijkbaar – "+c.reason:c.state==="above"?"Historische waarde boven referentie":c.state==="limit_high"?"Niet aangetoond – rapportagegrens boven toetswaarde; geen aangetoonde overschrijding":c.state==="uncertain"?"Ondergrens concentratie; vergelijking onzeker":c.state==="censored"?"Niet aangetoond – rapportagegrens op of onder toetswaarde":"Geen overschrijding in deze historische meetwaarde";card.append(el("div","analysis-ref",label+" · "+c.reference+(c.indicative?" (saneringsreferentie; geen norm voor ontwatering)":"")));}
   if(e){
     if(e.tests.length){
      const details=el("details","analysis-tests"),summary=el("summary","","Toetsing aangeleverde waarden");details.append(summary);
@@ -363,10 +366,11 @@ function assessment(context){
   if(summary.anomalous.length)body+=" Aandachtspunten: "+summary.anomalous.slice(0,8).join(", ")+(summary.anomalous.length>8?" en overige stoffen":"")+".";
   body+=" De Excel-kolommen zijn afzonderlijke referenties; een overschrijding is een signaal, geen zelfstandige wettelijke conclusie.";
  }else body+=" De aangeleverde toetswaarden zijn nog niet beschikbaar.";
- const comparable=records.filter(r=>comparison(r,context)!=null),above=comparable.filter(r=>comparison(r,context)?.state==="above"),uncertain=comparable.filter(r=>comparison(r,context)?.state==="uncertain"),limitHigh=comparable.filter(r=>comparison(r,context)?.state==="limit_high");
+ const official=records.map(r=>({r,c:comparison(r,context)})).filter(x=>x.c),officialUnavailable=official.filter(x=>x.c.state==="not_comparable").length,comparable=official.filter(x=>x.c.state!=="not_comparable").map(x=>x.r),above=comparable.filter(r=>comparison(r,context)?.state==="above"),uncertain=comparable.filter(r=>comparison(r,context)?.state==="uncertain"),limitHigh=comparable.filter(r=>comparison(r,context)?.state==="limit_high");
  if(above.length){const names=[...new Set(above.map(r=>r.substance))];body+=" "+above.length+" historische meetwaarde(n) boven de relevante saneringsreferentie: "+names.slice(0,8).join(", ")+(names.length>8?" en overige stoffen":"")+"."+(context.act!=="san"?" Dit is een indicatieve zorgplichtsignalering, geen wettelijke saneringsnorm voor ontwatering.":"");}
  else if(context.route==="opp"&&["aangewezen","niet_aangewezen"].includes(context.cat)&&context.s?.beheergebied===true)body+=comparable.length?" Geen waarde boven de referentie aangetoond in de beoordeelde historische meetwaarden; niet alle waarden zijn volledig toetsbaar.":" Geen direct vergelijkbare historische waarden voor de geselecteerde oppervlaktewatercategorie gevonden.";
  else body+=" Geen numerieke vergelijking met de HHNK-oppervlaktewaternormen zolang route/watercategorie niet passend is vastgesteld.";
+ if(officialUnavailable)body+=" "+officialUnavailable+" historische meetwaarde(n) met een oppervlaktewaterreferentie zijn niet vergelijkbaar.";
  if(limitHigh.length)body+=" "+limitHigh.length+" niet aangetoonde stoffen hebben een rapportagegrens boven de toetswaarde; geen aangetoonde overschrijding.";if(uncertain.length)body+=" "+uncertain.length+" overige onzekere vergelijkingen vragen nadere beoordeling.";
  const chloride=records.filter(r=>r.parameter==="508"&&!r.limit&&r.review!=="ja").map(r=>ug(r.value,r.unit)).filter(n=>n!=null).map(n=>n/1000);
  if(chloride.length)body+=" Historisch chloride: "+nat(chloride.reduce((a,b)=>Math.min(a,b),Infinity))+"–"+nat(chloride.reduce((a,b)=>Math.max(a,b),-Infinity))+" mg/l; vergelijk bij bronnering met het ontvangende water op basis van actuele informatie.";
@@ -429,3 +433,4 @@ window.areaAnalysisAssessment=assessment;
 window.refreshBufferUI=updateBufferUI;
 window.refreshAreaResults=()=>{if(callbacks)renderResults();};
 })();
+

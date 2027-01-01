@@ -97,7 +97,12 @@ function createPdf(data,blocks=null){
  const nf=v=>Number(v).toLocaleString("nl-NL",{maximumFractionDigits:2});
  const duration=validDuration?(days?nf(entered)+(+entered===1?" dag":" dagen")+" ("+nf(h)+" uur)":nf(h)+" uur"):"Onbekend";
  const flow=data.flow!==""&&data.flow!=null&&Number.isFinite(+data.flow)&&+data.flow>=0,volume=flow&&validDuration?nf(+data.flow*+h)+" m³":"Onbekend";
- const groupText=g=>!g.applicable?"Niet van toepassing":g.higher.length?g.substances.length+" stof(fen) · "+g.wellCount+" peilbuis/peilbuizen":g.comparable?"Geen hogere waarde aangetoond"+(g.uncertain?"; deels onzeker":""):"Niet beoordeelbaar";
+ const groupText=g=>{
+  if(!g.applicable)return "Niet van toepassing";
+  const partial=g.notComparable||g.noReference;
+  const result=g.higher.length?g.substances.length+" stof(fen) · "+g.wellCount+" peilbuis/peilbuizen":g.comparable?"Geen hogere waarde aangetoond":g.uncertain?"Onzeker; geen hogere waarde aangetoond":"Niet beoordeelbaar";
+  return result+(g.uncertain&&g.comparable?"; deels onzeker":"")+(partial&&(g.comparable||g.uncertain)?"; deels niet toetsbaar":"");
+ };
  newPage();
  heading(technical?"Technische lozingscheck":"Beknopte lozingscheck");
  if(data.project)kv("Zaaknummer / project",data.project);
@@ -121,7 +126,7 @@ function createPdf(data,blocks=null){
  ],{size:9});
  para("Historische analyses zijn geen monsters van het te lozen water. Streefwaarden en advieswaarden zijn geen emissiegrenswaarden. Geen aangetoonde hogere waarde betekent niet dat grondwater schoon is.",{size:9,color:C.muted,leading:12});
 
- if(technical){subheading("Aanvullende uitgangspunten");kv("Grondwaterstreefwaarden",data.depth);for(const [k,v] of data.locations||[])kv(k,v);}
+ if(technical){subheading("Aanvullende uitgangspunten");kv("Streefwaarden ingevoerde analyses",data.depth);for(const [k,v] of data.locations||[])kv(k,v);}
  for(const g of summary.groups){
   const group=g.higher,has=g.comparable;
   need(group.length?145:90);heading(g.title);para(g.note,{size:9,color:C.muted,leading:11,after:4});
@@ -129,7 +134,13 @@ function createPdf(data,blocks=null){
    // Identieke toetsen blijven herleidbaar, zonder de herhaling van dezelfde BRO-informatie in iedere kolom.
    const headers=["Peilbuis / stof","Meetwaarde","Referentie / waarde","Datum / filter"];
    table(headers,[158,73,137,141.28],group.map(v=>[v.well+" · "+v.substance,v.value,v.reference+" · "+v.threshold+(v.reason?" ("+v.reason+")":""),[v.date,v.sample,v.filter].filter(Boolean).join(" / ")]),{color:C.orange,size:9});
-  }else para(!g.applicable?"Niet van toepassing op deze lozingsroute.":has?"Geen hogere waarde aangetoond binnen de vergelijkbare metingen.":g.uncertain?"Geen aangetoonde overschrijding; vergelijking beperkt (o.a. rapportagegrens).":"Niet beoordeelbaar / geen vergelijkbare waarden.",{size:9});
+  }else para(!g.applicable?"Niet van toepassing op deze lozingsroute.":has?"Geen hogere waarde aangetoond binnen de vergelijkbare metingen.":g.uncertain?"Geen aangetoonde overschrijding; vergelijking onzeker (bijv. rapportagegrens of filterdiepte).":"Niet beoordeelbaar / geen vergelijkbare waarden.",{size:9});
+  if(g.applicable&&(g.notComparable||g.noReference)){
+   const notes=[];
+   if(g.notComparable)notes.push(g.notComparable+" niet-vergelijkbare toetsing(en)");
+   if(g.noReference)notes.push(g.noReference+" laboratoriummeting(en) zonder toepasselijke referentiewaarde voor dit onderdeel");
+   para(notes.join(" · ")+". Hieruit kan geen conclusie over overschrijding worden getrokken.",{size:8.5,color:C.muted});
+  }
  }
  if(summary.uncertain)para("Bij "+summary.uncertain+" toetsvergelijking(en) is de rapportagegrens of vergelijking onzeker. Dit is geen aangetoonde overschrijding. Zie Excel voor de volledige resultaten.",{size:9,color:C.muted});
  const loads=data.plus?.loads||window.MassLoad?.calculate({flow:data.flow,hours:data.hours,area,context:ctx,checks:(r,c)=>wr.checks(r,c)});
@@ -300,7 +311,7 @@ function createPdf(data,blocks=null){
   }else para(t?.status||"Stromingsscreening niet beschikbaar.",{size:9});
  }
  subheading("Bronnen en verantwoording");
- para("Lozingenviewer OD NHN · versie "+(data.plus?.version||"1.9.1")+" · "+(data.date||"")+" | BRO SAD, PDOK / Kadaster, HHNK GIO; grondwater: TNO-GDN (REGIS II, GeoTOP, NHI-LHM), BRO WDM/GLD, Klimaateffectatlas. Provinciale signalen: grondwaterbeschermingskaart en bodemvisie.",{size:8.5,leading:11});
+ para("Lozingenviewer OD NHN · versie "+(data.plus?.version||"1.9.2")+" · "+(data.date||"")+" | BRO SAD, PDOK / Kadaster, HHNK GIO; grondwater: TNO-GDN (REGIS II, GeoTOP, NHI-LHM), BRO WDM/GLD, Klimaateffectatlas. Provinciale signalen: grondwaterbeschermingskaart en bodemvisie.",{size:8.5,leading:11});
  para("Toetswaarden: aangeleverde toetswaardetabel, alleen eenduidig gekoppelde parameters, passende eenheden en hoedanigheden. Controleer geldende regels en toepasselijkheid: "+(data.law||"https://lokaleregelgeving.overheid.nl/CVDR702775")+".",{size:8.5,leading:11});
  para("Ondersteunende beoordeling, geen besluit, vergunning of waterkwaliteitsverklaring. Controleer representativiteit, actuele kwaliteit en de feitelijke lozingsroute.",{size:9,bold:true,color:C.teal});
  if(p.length)pages.push(p);
@@ -324,3 +335,4 @@ window.PreviewLozingReport=async function(data){
 };
 window.DownloadLozingReport=async function(data){const status=document.getElementById("reportStatus"),button=document.getElementById("reportDownload");if(button)button.disabled=true;if(status)status.textContent="Rapport en kaart opbouwen…";try{if(window.ReportMaps)try{await window.ReportMaps.prepare(data);}catch(e){console.warn("Kaartvoorbereiding onvolledig",e);}const bytes=createPdf(data),blob=new Blob([bytes],{type:"application/pdf"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="Lozingscheck_ODNHN_"+(data.reportType==="technical"?"technisch":"beknopt")+"_"+new Date().toISOString().slice(0,10)+(data.project?"_"+data.project.replace(/[^\w-]/g,"_").slice(0,60):"")+".pdf";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);if(status)status.textContent=data.area?.complete?"Rapport gegenereerd.":"Rapport gegenereerd; controleer de onvolledige bronraadpleging.";}catch(err){console.error(err);if(status)status.textContent="Rapport kon niet worden gemaakt. Gebruik de afdrukweergave.";}finally{if(button)button.disabled=false;}};
 })();
+
